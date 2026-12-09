@@ -4,12 +4,19 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
+import { NotificationHistoryList } from '@/components/notification-history-bell'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tip } from '@/components/ui/tooltip'
 import { $firstTimeSplashReopenable, reopenFirstTimeSplash } from '@/store/first-time-splash'
 import { $globalNavEffectiveWidth, globalNavProgress } from '@/store/global-nav'
+import {
+  $notificationHistory,
+  $notificationHistorySeenAt,
+  $unreadNotificationHistoryCount,
+  markNotificationHistorySeen
+} from '@/store/notification-history'
 import { $renameSplashReopenable, reopenRenameSplash } from '@/store/rename-splash'
 
 import { $widthClass } from '../redesign/breakpoints'
@@ -33,6 +40,8 @@ export function NotificationBell() {
   const navigate = useNavigate()
   const listed = useStore(notificationTray.$listed)
   const unseen = useStore(notificationTray.$unseen)
+  const history = useStore($notificationHistory)
+  const unreadHistory = useStore($unreadNotificationHistoryCount)
   const renameReopenable = useStore($renameSplashReopenable)
   const firstTimeReopenable = useStore($firstTimeSplashReopenable)
   const width = useStore($globalNavEffectiveWidth)
@@ -40,6 +49,7 @@ export function NotificationBell() {
   const collapsed = globalNavProgress(width) === 0 || compact
   const [open, setOpen] = useState(false)
   const [newOnOpen, setNewOnOpen] = useState(NOTHING_UNSEEN)
+  const [historySeenCutoff, setHistorySeenCutoff] = useState(() => $notificationHistorySeenAt.get())
   const collisionPadding = useRailMenuCollisionPadding()
   useEffect(() => setOpen(false), [pathname, search])
   // A card that takes the person elsewhere (the splash, an update) keeps focus there on close.
@@ -54,7 +64,9 @@ export function NotificationBell() {
   const onOpenChange = (next: boolean) => {
     if (next) {
       setNewOnOpen(notificationTray.$unseen.get())
+      setHistorySeenCutoff($notificationHistorySeenAt.get())
       notificationTray.markAllSeen()
+      markNotificationHistorySeen()
     }
 
     setOpen(next)
@@ -66,7 +78,8 @@ export function NotificationBell() {
     trayRef.current?.focus({ preventScroll: true })
   }
 
-  const hasNews = unseen.size > 0
+  const totalUnseen = unseen.size + unreadHistory
+  const hasNews = totalUnseen > 0
   const hasUnseenListed = listed.some(({ id }) => newOnOpen.has(id))
   // leaves this button, so a dismissal never strands the person without the introduction. A
   // returning user gets the rename splash, a newcomer the first-time one; the two are mutually
@@ -90,9 +103,9 @@ export function NotificationBell() {
         {hasNews && <span aria-hidden data-slot="rail-alert" data-tone="news" />}
       </span>
       <span className="portal-nav-row-label">{copy.tray.title}</span>
-      {unseen.size > 0 && (
+      {totalUnseen > 0 && (
         <span aria-hidden className="portal-nav-row-count" data-slot="nav-unread-count">
-          {unseen.size}
+          {totalUnseen}
         </span>
       )}
     </button>
@@ -122,18 +135,27 @@ export function NotificationBell() {
         variant="menu"
       >
         <h2 className="discovery-tray-title">{copy.tray.heading}</h2>
-        {listed.length === 0 ? (
+        {listed.length === 0 && history.length === 0 ? (
           <p className="discovery-tray-empty">{copy.tray.empty}</p>
         ) : (
-          <ul className="discovery-welcome-card discovery-tray-items">
-            {listed.map(({ Card, id }) => (
-              <li key={id}>
-                <TrayItemClearContext value={() => clearItem(id)}>
-                  <Card close={handOff} dismiss={() => setOpen(false)} unseen={newOnOpen.has(id)} />
-                </TrayItemClearContext>
-              </li>
-            ))}
-          </ul>
+          <>
+            {listed.length > 0 ? (
+              <ul className="discovery-welcome-card discovery-tray-items">
+                {listed.map(({ Card, id }) => (
+                  <li key={id}>
+                    <TrayItemClearContext value={() => clearItem(id)}>
+                      <Card close={handOff} dismiss={() => setOpen(false)} unseen={newOnOpen.has(id)} />
+                    </TrayItemClearContext>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <NotificationHistoryList
+              className={listed.length > 0 ? 'mt-2 border-t border-(--ui-stroke-secondary)' : undefined}
+              seenCutoff={historySeenCutoff}
+              showEmpty={false}
+            />
+          </>
         )}
         {(openIntroduction || hasUnseenListed) && (
           <div className="discovery-welcome-actions">

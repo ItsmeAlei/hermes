@@ -8,6 +8,7 @@ import { gatewayRefusalDetail, isOutOfSyncRpcParams } from '@/lib/gateway-rpc'
 import { servedByHermesCloud } from '@/lib/hermes-cloud-host'
 import { isTimeoutError } from '@/lib/with-timeout'
 import { type ErrorToastCategory, recordFriction } from '@/store/desktop-metrics'
+import { recordNotificationHistory } from '@/store/notification-history'
 import { requestBackendRestart, requestRoute } from '@/store/recovery-requests'
 
 import {
@@ -395,6 +396,15 @@ function showNotification(input: NotificationInput, errorCategory: ErrorToastCat
 
   window.clearTimeout(timers.get(id))
   timers.delete(id)
+  recordNotificationHistory({
+    createdAt: notification.createdAt,
+    detail: notification.detail,
+    id: notification.id,
+    kind: notification.kind,
+    message: notification.message,
+    source: 'in-app',
+    title: notification.title
+  })
   // Visual depth is capped by CardStack, not by discarding queued notifications.
   $notifications.set([notification, ...$notifications.get().filter(item => item.id !== id)])
 

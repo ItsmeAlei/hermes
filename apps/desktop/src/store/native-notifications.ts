@@ -9,6 +9,7 @@ import { persistString, storedString } from '@/lib/storage'
 import { recordFeatureToggle } from './desktop-metrics'
 import { $gateway } from './gateway'
 import { $hapticsMuted } from './haptics'
+import { type NotificationHistoryKind, recordNotificationHistory } from './notification-history'
 import { withinNativeNotifyBaseline } from './notify-baseline'
 import { isOwnTurn, takeOwnTurn } from './notify-own-turns'
 import {
@@ -322,6 +323,17 @@ export function turnDoneNotificationWouldFire(sessionId: string): boolean {
   return nativeNotificationPasses({ kind: 'turnDone', sessionId }, isOwnTurn(sessionId)) && hostCanNotify()
 }
 
+const NATIVE_TO_HISTORY_KIND: Record<NativeNotificationKind, NotificationHistoryKind> = {
+  approval: 'warning',
+  backgroundDone: 'success',
+  credits: 'warning',
+  inbox: 'info',
+  input: 'warning',
+  plugin: 'info',
+  turnDone: 'success',
+  turnError: 'error'
+}
+
 /** Returns true when the notification passed every guard and was handed to the
  *  OS bridge — callers registering per-notification state (plugin handlers)
  *  must only do so on true, or suppressed/throttled notifications leak it. */
@@ -339,6 +351,15 @@ export function dispatchNativeNotification(input: NativeNotificationInput): bool
 
   const namedKey = input.sessionId ? (input.namedTitleKey ?? NAMED_TITLE_KEYS[input.kind]) : undefined
   const title = namedKey && input.sessionId ? withSessionLabel(namedKey, input.sessionId) : input.title
+  const body = input.body?.trim()
+
+  recordNotificationHistory({
+    id: input.notifyId ?? `native-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    kind: NATIVE_TO_HISTORY_KIND[input.kind],
+    message: body || title,
+    source: 'native',
+    ...(body ? { title } : {})
+  })
 
   void window.hermesDesktop?.notify?.({
     actions: input.actions,

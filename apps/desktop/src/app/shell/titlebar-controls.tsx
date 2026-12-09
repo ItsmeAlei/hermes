@@ -1,12 +1,13 @@
 import { compactNumber } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode, useEffect, useState } from 'react'
+import { type ComponentProps, type CSSProperties, Fragment, type MouseEvent, type ReactNode, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { hudTargetSessionId } from '@/app/hud/handoff'
 import { $widthClass } from '@/app/redesign/breakpoints'
 import { $developerToolShown, toggleDeveloperToolPanel } from '@/app/redesign/developer-tool-panel'
 import { PortalBandAgentSettings } from '@/app/redesign/portal-agent-settings'
+import { NotificationHistoryBell } from '@/components/notification-history-bell'
 import { togglePaneReveal } from '@/components/pane-shell'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
 import { $narrowOverlayPaneIds } from '@/components/pane-shell/narrow-overlay-state'
@@ -601,7 +602,10 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
         style={leftClusterStyle}
       >
         {visibleLeftTools.map(tool => (
-          <TitlebarToolButton key={tool.id} navigate={navigate} portal={portal} tool={tool} />
+          <Fragment key={tool.id}>
+            {tool.id === 'settings' ? <NotificationHistoryBell portal={portal} /> : null}
+            <TitlebarToolButton navigate={navigate} portal={portal} tool={tool} />
+          </Fragment>
         ))}
         <Slot area="titleBar.left" />
         <Slot area="titleBar.center" />
@@ -625,7 +629,10 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
         style={clusterStyle}
       >
         {visibleSystemTools.map(tool => (
-          <TitlebarToolButton key={tool.id} navigate={navigate} portal={portal} tool={tool} />
+          <Fragment key={tool.id}>
+            {tool.id === 'settings' ? <NotificationHistoryBell portal={portal} /> : null}
+            <TitlebarToolButton navigate={navigate} portal={portal} tool={tool} />
+          </Fragment>
         ))}
         {visibleRightFixedTools.map(tool => (
           <TitlebarToolButton key={tool.id} navigate={navigate} portal={portal} tool={tool} />

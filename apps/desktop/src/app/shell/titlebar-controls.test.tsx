@@ -553,10 +553,26 @@ describe('titlebar app-action cluster', () => {
     const left = screen.getByLabelText('Window controls')
     const right = screen.getByLabelText('App controls')
 
+    expect(within(left).getByLabelText('Notifications')).toBeTruthy()
     expect(within(left).getByLabelText('Open settings')).toBeTruthy()
     expect(within(left).getByLabelText('Layout editor')).toBeTruthy()
     expect(within(left).getByLabelText('HUD mode')).toBeTruthy()
+    expect(within(right).queryByLabelText('Notifications')).toBeNull()
     expect(within(right).queryByLabelText('Open settings')).toBeNull()
+  })
+
+  it('places the notifications bell next to Open settings on the right by default', () => {
+    $shellChoice.set(false)
+    setTitlebarAppActionsSide('right')
+    renderControls('/')
+
+    const right = screen.getByLabelText('App controls')
+    const buttons = within(right).getAllByRole('button')
+    const bellIndex = buttons.findIndex(btn => btn.getAttribute('aria-label') === 'Notifications')
+    const settingsIndex = buttons.findIndex(btn => btn.getAttribute('aria-label') === 'Open settings')
+
+    expect(bellIndex).toBeGreaterThanOrEqual(0)
+    expect(settingsIndex).toBe(bellIndex + 1)
   })
 
   it('keeps HUD hidden in the browser on either app-action side', () => {
