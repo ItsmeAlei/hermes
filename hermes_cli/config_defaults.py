@@ -2291,6 +2291,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "updates": {
         # Passive version/banner checks only; explicit `hermes update --check` remains enabled.
         "check": True,
+        # Where updates come from (hermes_cli/update_source.py). fork = only this checkout's own
+        # `origin`: no upstream sync with NousResearch, no official preview channels, plugin and
+        # model catalogs from this checkout instead of the official site. official = upstream
+        # behaviour. Anything else reads as fork.
+        "source": "fork",
         # Pre-update backup. quick = snapshot small critical state (pairing JSONs, cron jobs,
         # config.yaml, .env, auth.json, profile DBs) into <HERMES_HOME>/state-snapshots/, skipping
         # files >1 GiB; restore via ``/snapshot``. full = quick PLUS a ``hermes backup`` zip in

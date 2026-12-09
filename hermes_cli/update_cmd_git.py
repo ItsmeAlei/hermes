@@ -390,6 +390,12 @@ def _sync_with_upstream_if_needed(git_cmd: list[str], cwd: Path, *, assume_yes: 
     See #97052.
     """
     from hermes_cli.update_cmd import _count_commits_between, _has_upstream_remote, _no_prompt_git_kwargs, _should_skip_upstream_prompt
+    from hermes_cli.update_source import PINNED_NOTICE, pinned_to_fork
+
+    if pinned_to_fork():
+        # origin IS the source of truth, so the origin compare already verified this update.
+        print(f"\nℹ {PINNED_NOTICE}: skipping the NousResearch upstream sync.")
+        return True
     from hermes_cli.update_cmd_check import tracking_refspec
     from hermes_cli.update_custody import run_git
     if not _has_upstream_remote(git_cmd, cwd) and (
@@ -476,6 +482,10 @@ def _push_synced_fork(git_cmd: list[str], cwd: Path) -> None:
     Pushes only when local HEAD is upstream/main and strictly ahead of origin/main, i.e. this run
     (or an earlier one whose push failed) fast-forwarded main from upstream.
     """
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return  # never publish upstream commits to the fork
     head = _git_stdout(git_cmd, ["rev-parse", "HEAD"], cwd)
     # Full ref names: a local branch called upstream/main or origin/main must not answer (m2).
     upstream = _git_stdout(git_cmd, ["rev-parse", "-q", "--verify", "refs/remotes/upstream/main^{commit}"], cwd)

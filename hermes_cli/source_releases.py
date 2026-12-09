@@ -166,6 +166,12 @@ def _resolve_source_target(channel: str, git_cmd=None, cwd=None, *, repository=N
         # network that answers it with 403 instead of 404 (regional WAFs) must not stop
         # an install from following the branch it is on.
         return SourceTarget(channel, channel, repository, branch="main")
+    from hermes_cli.update_source import PINNED_NOTICE, pinned_to_fork
+
+    if pinned_to_fork():
+        # Preview channel records live on the official asset host; stable and main read origin.
+        raise ValueError(f"{PINNED_NOTICE}: the {channel} channel is published by NousResearch."
+                         " Use main or stable, or set updates.source: official.")
     resolved = _resolve_channel(channel, repository)
     terminal = resolved.terminal
     if terminal["repository"].lower() != repository.lower():

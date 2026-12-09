@@ -557,6 +557,24 @@ def _neutralize_git_safe_directory_read(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _official_update_source(request, monkeypatch):
+    """Run every test against the upstream update source (``updates.source: official``).
+
+    The fork ships ``fork`` as the default, which turns off the upstream sync and the live
+    plugin/model catalogs that most update and catalog tests exercise. Tests of the fork pin
+    itself opt out with ``@pytest.mark.fork_update_source`` (or write ``updates.source`` into
+    their config.yaml, which outranks this default).
+    """
+    if request.node.get_closest_marker("fork_update_source"):
+        return
+    try:
+        from hermes_cli.config_defaults import DEFAULT_CONFIG
+    except Exception:
+        return
+    monkeypatch.setitem(DEFAULT_CONFIG["updates"], "source", "official")
+
+
+@pytest.fixture(autouse=True)
 def _close_leaked_session_dbs():
     """Close every store holder a test constructed but forgot to close.
 
@@ -1341,6 +1359,11 @@ def pytest_configure(config):
         f"{_GATEWAY_LOOKALIKE_MARK}: the test spawns and reaps its own stub "
         "child whose argv matches the gateway runtime matcher; only the "
         "real-gateway spawn check is lifted, os.kill stays guarded.",
+    )
+    config.addinivalue_line(
+        "markers",
+        "fork_update_source: keep the shipped `updates.source: fork` default (autouse fixture "
+        "otherwise sets it to official).",
     )
     config.addinivalue_line(
         "markers",
