@@ -3205,6 +3205,10 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     stop: string
     dismiss: string
     exit: (code: number) => string
+    /** Background group: estimated time left, e.g. `~3m` or `<1m`. */
+    timeLeft: (duration: string) => string
+    /** Background group with no basis for an estimate: how long it has run. */
+    runningFor: (duration: string) => string
     control: {
       goalActiveTurns: (turn: number, maxTurns: number) => string
       goalDoneTurns: (turns: number) => string

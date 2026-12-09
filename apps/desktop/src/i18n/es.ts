@@ -4183,6 +4183,8 @@ export const esOverrides = {
     stop: 'Detener',
     dismiss: 'Descartar',
     exit: code => `salida ${code}`,
+    timeLeft: d => `quedan ${d}`,
+    runningFor: d => `en curso ${d}`,
     control: {
       goalActiveTurns: (turn: number, maxTurns: number) => `Turno ${turn}/${maxTurns}`,
       goalDoneTurns: (turns: number) => `${turns} ${turns === 1 ? 'turno' : 'turnos'}`,

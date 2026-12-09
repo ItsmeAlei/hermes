@@ -210,6 +210,8 @@ export const arChat = {
     stop: 'إيقاف',
     dismiss: 'تجاهل',
     exit: code => `خروج ${code}`,
+    timeLeft: d => `متبقٍ ${d}`,
+    runningFor: d => `قيد التشغيل منذ ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `الجولة ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} جولات`,

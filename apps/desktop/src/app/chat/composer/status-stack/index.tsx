@@ -39,6 +39,7 @@ import { openSessionInNewWindow } from '@/store/windows'
 
 import { useAnimationsDisabled } from '../portal/portal-placeholder'
 
+import { BackgroundEtaLabel } from './background-eta'
 import { buildVisibleGroups, durableStatusTarget, useDurableStatusItems } from './durable-status'
 import { PreviewStatusRow } from './preview-row'
 import { SessionControlSections } from './session-control'
@@ -296,6 +297,8 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
                 className="text-[0.8rem] leading-none text-muted-foreground/80"
                 spinner="braille"
               />
+            ) : group.type === 'background' ? (
+              <BackgroundEtaLabel items={group.items} />
             ) : undefined
           }
           defaultCollapsed={tasks.groupCollapsed(group.type)}

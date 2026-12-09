@@ -4201,6 +4201,8 @@ export const frOverrides = {
     stop: 'Arrêter',
     dismiss: 'Rejeter',
     exit: code => `sortie ${code}`,
+    timeLeft: d => `encore ${d}`,
+    runningFor: d => `en cours depuis ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `Tour ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} tour${turns === 1 ? '' : 's'}`,

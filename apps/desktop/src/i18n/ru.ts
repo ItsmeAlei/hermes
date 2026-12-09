@@ -2975,6 +2975,8 @@ export const ruOverrides = {
     stop: 'Стоп',
     dismiss: 'Скрыть',
     exit: code => `exit ${code}`,
+    timeLeft: d => `осталось ${d}`,
+    runningFor: d => `идёт ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `Ход ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} ходов`,

@@ -232,6 +232,8 @@ export const zhHantChat = {
     stop: '停止',
     dismiss: '關閉',
     exit: code => `結束碼 ${code}`,
+    timeLeft: d => `剩餘 ${d}`,
+    runningFor: d => `已執行 ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `第 ${turn}/${maxTurns} 輪`,
       goalDoneTurns: turns => `共 ${turns} 輪`,

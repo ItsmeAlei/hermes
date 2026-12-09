@@ -4193,6 +4193,8 @@ export const deOverrides = {
     stop: 'Stopp',
     dismiss: 'Verwerfen',
     exit: code => `exit ${code}`,
+    timeLeft: d => `noch ${d}`,
+    runningFor: d => `läuft seit ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `Runde ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} Runde${turns === 1 ? '' : 'n'}`,

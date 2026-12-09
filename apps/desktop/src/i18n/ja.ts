@@ -2748,6 +2748,8 @@ export const jaOverrides = {
     stop: '停止',
     dismiss: '閉じる',
     exit: code => `終了コード ${code}`,
+    timeLeft: d => `残り ${d}`,
+    runningFor: d => `実行中 ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `ターン ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} ターン`,

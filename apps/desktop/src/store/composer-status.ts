@@ -4,6 +4,7 @@ import { translateNow } from '@/i18n'
 import { stableArray } from '@/lib/stable-array'
 import { type TodoItem, type TodoStatus, todoTree } from '@/lib/todos'
 
+import { recordBackgroundRun } from './background-eta'
 import {
   $heldBackgroundByStoredId,
   hasBackgroundHold,
@@ -48,6 +49,8 @@ export type StatusItemState = 'done' | 'failed' | 'running'
 export type StatusItemType = 'background' | 'goal' | 'subagent' | 'todo'
 
 export interface ComposerStatusItem {
+  /** background: the full command, keying its past run times for the ETA. */
+  command?: string
   /** background: non-zero exit shown inline when failed. */
   exitCode?: number
   /** subagent: active tool label shown on the right. */
@@ -66,6 +69,8 @@ export interface ComposerStatusItem {
   /** subagent: its own stored session id — row click opens that session window
    *  (livestreamed by the gateway's child-session mirror). */
   sessionId?: string
+  /** background: when the process started (epoch ms), for elapsed / time left. */
+  startedAt?: number
   state: StatusItemState
   title: string
   /** todo: the full four-state status driving the row's checkmark glyph. */
@@ -460,19 +465,26 @@ const writeBackground = (sid: string, items: ComposerStatusItem[], snapshotAt: n
 interface GatewayProcessEntry {
   command?: string
   exit_code?: number
+  exited_at?: null | number
   output_tail?: string
   session_id?: string
+  started_epoch?: number
   status?: string
 }
+
+const epochMs = (seconds: null | number | undefined) =>
+  typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined
 
 const toBackgroundItem = (proc: GatewayProcessEntry): ComposerStatusItem => {
   const exited = proc.status === 'exited'
   const exitCode = typeof proc.exit_code === 'number' ? proc.exit_code : undefined
 
   return {
+    command: proc.command || undefined,
     exitCode,
     id: proc.session_id ?? '',
     output: proc.output_tail || undefined,
+    startedAt: epochMs(proc.started_epoch),
     state: exited ? (exitCode ? 'failed' : 'done') : 'running',
     title: (proc.command ?? '').split('\n')[0]!.trim() || 'background process',
     type: 'background'
@@ -480,7 +492,11 @@ const toBackgroundItem = (proc: GatewayProcessEntry): ComposerStatusItem => {
 }
 
 const sameItem = (a: ComposerStatusItem, b: ComposerStatusItem) =>
-  a.state === b.state && a.title === b.title && a.output === b.output && a.exitCode === b.exitCode
+  a.state === b.state &&
+  a.title === b.title &&
+  a.output === b.output &&
+  a.exitCode === b.exitCode &&
+  a.startedAt === b.startedAt
 
 /**
  * Layout-stable sync of the registry snapshot into the store: existing rows
@@ -501,6 +517,22 @@ export function reconcileBackgroundProcesses(sid: string, procs: GatewayProcessE
 
   // running → exited since the last snapshot = a background process just finished.
   const prevState = new Map(prev.map(item => [item.id, item.state]))
+
+  // A clean finish seen live is one more sample for that command's time-left estimate.
+  for (const proc of procs) {
+    const startedAt = epochMs(proc.started_epoch)
+    const exitedAt = epochMs(proc.exited_at)
+
+    if (
+      proc.session_id &&
+      proc.exit_code === 0 &&
+      startedAt &&
+      exitedAt &&
+      prevState.get(proc.session_id) === 'running'
+    ) {
+      recordBackgroundRun(proc.command ?? '', exitedAt - startedAt)
+    }
+  }
 
   for (const [id, item] of fresh) {
     if (item.state !== 'running' && prevState.get(id) === 'running') {

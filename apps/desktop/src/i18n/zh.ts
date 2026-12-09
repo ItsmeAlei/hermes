@@ -3644,6 +3644,8 @@ export const zhOverrides = {
     stop: '停止',
     dismiss: '关闭',
     exit: code => `退出码 ${code}`,
+    timeLeft: d => `剩余 ${d}`,
+    runningFor: d => `已运行 ${d}`,
     control: {
       goalActiveTurns: (turn, maxTurns) => `第 ${turn}/${maxTurns} 轮`,
       goalDoneTurns: turns => `共 ${turns} 轮`,
