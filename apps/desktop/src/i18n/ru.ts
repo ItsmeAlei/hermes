@@ -235,6 +235,10 @@ export const ruOverrides = {
       turnErrorTitle: 'Ход не удался',
       backgroundDoneTitle: 'Фоновая задача завершена',
       backgroundFailedTitle: 'Фоновая задача не удалась',
+      turnDoneTitleNamed: session => `Готово — ${session}`,
+      turnErrorTitleNamed: session => `Ошибка — ${session}`,
+      backgroundDoneTitleNamed: session => `Фоновая задача завершена — ${session}`,
+      backgroundFailedTitleNamed: session => `Фоновая задача не удалась — ${session}`,
       creditsTitle: 'Кредиты'
     }
   },

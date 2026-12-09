@@ -557,6 +557,10 @@ export const frOverrides = {
       turnErrorTitle: 'Échec du tour',
       backgroundDoneTitle: 'Tâche en arrière-plan terminée',
       backgroundFailedTitle: 'Échec de la tâche en arrière-plan',
+      turnDoneTitleNamed: session => `Terminé — ${session}`,
+      turnErrorTitleNamed: session => `Échec — ${session}`,
+      backgroundDoneTitleNamed: session => `Tâche en arrière-plan terminée — ${session}`,
+      backgroundFailedTitleNamed: session => `Échec de la tâche en arrière-plan — ${session}`,
       creditsTitle: 'Crédits'
     }
   },

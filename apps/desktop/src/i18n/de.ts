@@ -557,6 +557,10 @@ export const deOverrides = {
       turnErrorTitle: 'Turn fehlgeschlagen',
       backgroundDoneTitle: 'Hintergrundaufgabe abgeschlossen',
       backgroundFailedTitle: 'Hintergrundaufgabe fehlgeschlagen',
+      turnDoneTitleNamed: session => `Fertig — ${session}`,
+      turnErrorTitleNamed: session => `Fehlgeschlagen — ${session}`,
+      backgroundDoneTitleNamed: session => `Hintergrundaufgabe abgeschlossen — ${session}`,
+      backgroundFailedTitleNamed: session => `Hintergrundaufgabe fehlgeschlagen — ${session}`,
       creditsTitle: 'Credits'
     }
   },

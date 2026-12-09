@@ -250,6 +250,10 @@ export const jaOverrides = {
       turnErrorTitle: 'ターンが失敗しました',
       backgroundDoneTitle: 'バックグラウンドタスクが完了しました',
       backgroundFailedTitle: 'バックグラウンドタスクが失敗しました',
+      turnDoneTitleNamed: session => `完了 — ${session}`,
+      turnErrorTitleNamed: session => `失敗 — ${session}`,
+      backgroundDoneTitleNamed: session => `バックグラウンドタスクが完了しました — ${session}`,
+      backgroundFailedTitleNamed: session => `バックグラウンドタスクが失敗しました — ${session}`,
       creditsTitle: 'クレジット'
     }
   },

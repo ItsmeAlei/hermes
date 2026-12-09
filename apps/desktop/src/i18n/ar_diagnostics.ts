@@ -113,7 +113,11 @@ export const arDiagnostics = {
       turnDoneBody: 'اكتملت الرسالة.',
       turnErrorTitle: 'فشلت الجولة',
       backgroundDoneTitle: 'انتهت المهمة في الخلفية',
-      backgroundFailedTitle: 'فشلت المهمة في الخلفية'
+      backgroundFailedTitle: 'فشلت المهمة في الخلفية',
+      turnDoneTitleNamed: session => `اكتمل — ${session}`,
+      turnErrorTitleNamed: session => `فشل — ${session}`,
+      backgroundDoneTitleNamed: session => `انتهت المهمة في الخلفية — ${session}`,
+      backgroundFailedTitleNamed: session => `فشلت المهمة في الخلفية — ${session}`
     }
   },
   errors: {

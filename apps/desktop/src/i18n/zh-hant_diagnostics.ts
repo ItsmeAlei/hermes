@@ -94,6 +94,10 @@ export const zhHantDiagnostics = {
       turnErrorTitle: '本輪失敗',
       backgroundDoneTitle: '背景工作已完成',
       backgroundFailedTitle: '背景工作失敗',
+      turnDoneTitleNamed: session => `已完成 — ${session}`,
+      turnErrorTitleNamed: session => `失敗 — ${session}`,
+      backgroundDoneTitleNamed: session => `背景工作已完成 — ${session}`,
+      backgroundFailedTitleNamed: session => `背景工作失敗 — ${session}`,
       creditsTitle: '額度'
     }
   },

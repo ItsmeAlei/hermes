@@ -518,6 +518,10 @@ export const en: Translations = {
       turnErrorTitle: 'Turn failed',
       backgroundDoneTitle: 'Background task finished',
       backgroundFailedTitle: 'Background task failed',
+      turnDoneTitleNamed: session => `Done — ${session}`,
+      turnErrorTitleNamed: session => `Failed — ${session}`,
+      backgroundDoneTitleNamed: session => `Background task finished — ${session}`,
+      backgroundFailedTitleNamed: session => `Background task failed — ${session}`,
       creditsTitle: 'Credits'
     }
   },

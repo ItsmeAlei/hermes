@@ -560,6 +560,10 @@ export const esOverrides = {
       turnErrorTitle: 'El turno falló',
       backgroundDoneTitle: 'Tarea en segundo plano finalizada',
       backgroundFailedTitle: 'La tarea en segundo plano falló',
+      turnDoneTitleNamed: session => `Listo — ${session}`,
+      turnErrorTitleNamed: session => `Falló — ${session}`,
+      backgroundDoneTitleNamed: session => `Tarea en segundo plano finalizada — ${session}`,
+      backgroundFailedTitleNamed: session => `La tarea en segundo plano falló — ${session}`,
       creditsTitle: 'Créditos'
     }
   },

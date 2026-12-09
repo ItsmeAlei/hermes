@@ -550,6 +550,10 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       turnErrorTitle: string
       backgroundDoneTitle: string
       backgroundFailedTitle: string
+      turnDoneTitleNamed: (session: string) => string
+      turnErrorTitleNamed: (session: string) => string
+      backgroundDoneTitleNamed: (session: string) => string
+      backgroundFailedTitleNamed: (session: string) => string
       creditsTitle: string
     }
   }

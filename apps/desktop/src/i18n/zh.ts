@@ -342,6 +342,10 @@ export const zhOverrides = {
       turnErrorTitle: '本轮失败',
       backgroundDoneTitle: '后台任务已完成',
       backgroundFailedTitle: '后台任务失败',
+      turnDoneTitleNamed: session => `已完成 — ${session}`,
+      turnErrorTitleNamed: session => `失败 — ${session}`,
+      backgroundDoneTitleNamed: session => `后台任务已完成 — ${session}`,
+      backgroundFailedTitleNamed: session => `后台任务失败 — ${session}`,
       creditsTitle: '额度'
     }
   },
