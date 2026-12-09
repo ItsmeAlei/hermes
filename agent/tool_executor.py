@@ -100,6 +100,22 @@ def _record_persisted_path_for_stub(agent, tool_call_id: str, function_result) -
         logger.debug("persisted-path record for result stub failed: %s", exc)
 
 
+def _journal_file_preimages(agent, function_name: str, function_args: dict, effective_task_id: str) -> None:
+    """Keep each target's bytes before this turn's first write to it, so Stop can undo the turn
+    (``agent/turn_file_journal.py``). Independent of filesystem checkpoints, which are opt-in."""
+    from tools.context import host_feature_enabled
+    if not host_feature_enabled("file_mutation_bookkeeping"):
+        return  # hosted: the target is in the agent's sandbox, not on this host
+    from agent.tool_dispatch_helpers import _extract_file_mutation_targets
+    from agent.turn_file_journal import host_path_for_task, journal_for
+    journal = journal_for(agent)
+    if journal is None:
+        return
+    for raw in _extract_file_mutation_targets(function_name, function_args):
+        if (path := host_path_for_task(raw, effective_task_id)) is not None:
+            journal.capture_before(path)
+
+
 def _ensure_file_checkpoint(agent, function_name: str, function_args: dict, effective_task_id: str) -> None:
     """Checkpoint the same workspace path that the file tool will mutate, resolved the way
     file tools do (against the task's live cwd, which differs from the process cwd in Docker)."""
@@ -1054,6 +1070,9 @@ def _begin_tool_execution(agent, ref: _ToolCallRef, display_index: int | None) -
             _safe_callback(agent.tool_progress_callback, "Tool progress", "tool.started", function_name, preview, display_args)
     _safe_callback(agent.tool_start_callback, "Tool start", tool_call_id, function_name, display_args)
 
+    if function_name in {"write_file", "patch"} and function_args.get("device") != "user":
+        with contextlib.suppress(Exception):
+            _journal_file_preimages(agent, function_name, function_args, effective_task_id)
     if not agent._checkpoint_mgr.enabled or function_args.get("device") == "user":
         return  # (a device="user" edit lands on the user's computer: no snapshot of this machine's tree)
     with contextlib.suppress(Exception):

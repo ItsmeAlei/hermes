@@ -67,9 +67,9 @@ import {
   claimStopRetry,
   clearStoppedTurnPanels,
   finishStop,
+  interruptForStop,
   offerStopRetry,
-  revertStoppedTurn,
-  stopInterruptParams
+  revertStoppedTurn
 } from '../session/hooks/use-prompt-actions/stop-turn'
 import { useSubmitPrompt } from '../session/hooks/use-prompt-actions/submit'
 import {
@@ -378,7 +378,7 @@ export function useSessionTileActions({ requestGateway, runtimeId, scope, stored
       await withSessionNotFoundResume(
         sessionId,
         storedSessionId,
-        liveId => requestSessionGateway('session.interrupt', stopInterruptParams(liveId, [storedSessionId, sessionId])),
+        liveId => interruptForStop(requestSessionGateway, liveId, [storedSessionId, sessionId]),
         {
           requestGateway: requestSessionGateway,
           onRecovered: bindRecoveredRuntime

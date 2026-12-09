@@ -84,9 +84,9 @@ import {
   claimStopRetry,
   clearStoppedTurnPanels,
   finishStop,
+  interruptForStop,
   offerStopRetry,
-  revertStoppedTurn,
-  stopInterruptParams
+  revertStoppedTurn
 } from './stop-turn'
 import { captureSubmissionDestination } from './submission-destination'
 import { useSubmitPrompt } from './submit'
@@ -797,7 +797,7 @@ export function usePromptActions({
         await withSessionNotFoundResume(
           sessionId,
           storedSessionId,
-          liveId => requestGateway('session.interrupt', stopInterruptParams(liveId, [storedSessionId, sessionId])),
+          liveId => interruptForStop(requestGateway, liveId, [storedSessionId, sessionId]),
           {
             requestGateway,
             onRecovered: recoveredId => {

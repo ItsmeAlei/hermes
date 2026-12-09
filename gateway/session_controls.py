@@ -1084,7 +1084,8 @@ class AuthorityConnection:
         if interrupt_managed(self.authority, self.actor, ref, params.get('execution_generation')):
             handle = self.authority._handle(ref)
         else:
-            handle = await self.authority.interrupt(self.actor, ref, params.get('execution_generation'))
+            handle = await self.authority.interrupt(self.actor, ref, params.get('execution_generation'),
+                                                    revert_changes=params.get('revert_changes') is True)
         # ``hold_queue``: a person's Stop, not an interrupt that exists to reach the queue (send-now).
         # Held in the same loop step the turn was stopped in: its drain cannot claim the next row first.
         if params.get('hold_queue') is True:

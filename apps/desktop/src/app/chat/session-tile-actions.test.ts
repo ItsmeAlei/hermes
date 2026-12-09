@@ -155,9 +155,9 @@ describe('useSessionTileActions sleep/wake session recovery', () => {
 
     // First interrupt (stale id) → session.resume (stored id) → retry interrupt (fresh id).
     expect(calls.map(c => c.method)).toEqual(['session.interrupt', 'session.resume', 'session.interrupt'])
-    expect(calls[0]?.params).toEqual({ session_id: RUNTIME_SESSION_ID })
+    expect(calls[0]?.params).toEqual({ session_id: RUNTIME_SESSION_ID, revert_changes: true })
     expect(calls[1]?.params).toMatchObject({ session_id: STORED_SESSION_ID, source: 'desktop', omit_messages: true })
-    expect(calls[2]?.params).toEqual({ session_id: RECOVERED_SESSION_ID })
+    expect(calls[2]?.params).toEqual({ session_id: RECOVERED_SESSION_ID, revert_changes: true })
     expect($sessionTiles.get()[0]?.runtimeId).toBe(RECOVERED_SESSION_ID)
   })
 

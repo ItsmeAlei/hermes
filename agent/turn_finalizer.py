@@ -888,6 +888,10 @@ def finalize_turn(
     agent._reused_response_text = None
     if interrupted and agent._interrupt_message:
         result["interrupt_message"] = agent._interrupt_message
+    # A Stop that asked to undo the turn (session.interrupt revert_changes): every tool has returned.
+    from agent.turn_file_journal import revert_if_stopped
+    if (_reverted := revert_if_stopped(agent, interrupted)) is not None:
+        result["reverted_files"] = _reverted
     agent.clear_interrupt()
     agent._stream_callback = None  # don't leak into future calls
 

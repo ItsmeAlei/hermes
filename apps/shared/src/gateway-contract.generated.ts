@@ -3890,6 +3890,7 @@ export interface SessionInterruptParams {
   profile?: string | null
   expected_hosted_task_id?: string | null
   resume?: boolean | null
+  revert_changes?: boolean | null
 }
 export interface SessionInterruptResult {
   status: InterruptStatus
@@ -5593,6 +5594,7 @@ export interface CanonicalInterruptParams {
   session_id: string
   execution_generation: number
   hold_queue?: boolean | null
+  revert_changes?: boolean | null
 }
 export interface CanonicalSessionHandle {
   ref: CanonicalSessionRef
@@ -6356,6 +6358,7 @@ export interface MessageCompletePayload {
   partial?: boolean | null
   persisted_turn?: PersistedTurn | null
   paused?: boolean | null
+  reverted_files?: RevertedFiles | null
 }
 /** ``prompt_turn._result_status``. */
 export type TurnStatus = 'complete' | 'error' | 'interrupted'
@@ -6377,6 +6380,13 @@ export interface PersistedTurn {
   final_assistant_row_id?: number | null
   user_row_ids?: number[] | null
   submission_id?: string | null
+}
+/** What a Stop's ``revert_changes`` undid (``agent/turn_file_journal.py``), as absolute host paths. ``skipped``: changed again since Hermes wrote them (kept as they are) or never copied (too large). */
+export interface RevertedFiles {
+  restored?: string[]
+  removed?: string[]
+  skipped?: string[]
+  failed?: string[]
 }
 /** ``server._status_update`` and the direct emitters (goal / loop / heartbeat / process). */
 export interface StatusUpdatePayload {

@@ -996,7 +996,8 @@ def _complete_turn_payload(session: dict, st: _TurnRun, status_note: str | None,
     receipt = _persisted_turn_receipt(st, raw, status)
     if _is_bot_mode_session(session):
         raw = _bot_mode_delivery_text(raw, successful=status == "complete")
-    payload = {"text": raw, "usage": _get_usage(agent), "status": status, **_pause_mark(session, status)}
+    payload = {"text": raw, "usage": _get_usage(agent), "status": status, **_pause_mark(session, status),
+               **({"reverted_files": result["reverted_files"]} if result.get("reverted_files") else {})}
     if receipt:
         payload["persisted_turn"] = receipt
     if last_reasoning:

@@ -49,6 +49,17 @@ def _note_turn_pause(session: dict, resume: bool) -> None:
             turn["_pause"] = resume
 
 
+def _note_turn_revert(session: dict, revert: bool) -> None:
+    """The user's Stop asks the running turn to put back its file changes as it winds down
+    (``agent/turn_file_journal.py``); its ``message.complete`` then carries ``reverted_files``."""
+    if not revert:
+        return
+    with session["history_lock"]:
+        agent = session.get("agent") if session.get("running") else None
+    from agent.turn_file_journal import request_revert_on_stop
+    request_revert_on_stop(agent)
+
+
 def _recover_unreachable_compute_host_turn(sid: str, session: dict, inflight_at_interrupt) -> None:
     """Stop on a compute host that is gone (broken pipe, respawn exhausted, #82603).
 
@@ -95,6 +106,7 @@ def _(rid, params: dict) -> dict:
         sid = str(params.get("session_id") or "")
         _note_user_input(session)
         _note_turn_pause(session, params.get("resume") is True)
+        _note_turn_revert(session, params.get("revert_changes") is True and params.get("resume") is not True)
         if _session_uses_compute_host(session):
             with session["history_lock"]:
                 inflight_at_interrupt = session.get("inflight_turn")

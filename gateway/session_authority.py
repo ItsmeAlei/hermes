@@ -1212,7 +1212,7 @@ class SessionAuthority:
         self._schedule(ref)
         return self._receipt(row)
 
-    async def interrupt(self, actor, ref, generation):
+    async def interrupt(self, actor, ref, generation, *, revert_changes=False):
         self.authorize(actor, ref, 'session:control')
         handle = self._handle(ref)
         if handle.execution_generation != generation:
@@ -1241,6 +1241,9 @@ class SessionAuthority:
         from gateway.run_plugin_injection import wake_background_wait
         wake_background_wait(self, ref, person_input=True)  # a Stop never sits out a plugin turn's grace
         if agent is not None:
+            if revert_changes:  # a person's Stop asked to undo the turn's file edits (agent/turn_file_journal.py)
+                from agent.turn_file_journal import request_revert_on_stop
+                request_revert_on_stop(agent)
             request_hard_interrupt(agent)
         return self._handle(ref)
 

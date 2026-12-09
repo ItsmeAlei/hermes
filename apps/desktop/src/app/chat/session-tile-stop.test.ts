@@ -83,7 +83,7 @@ describe('session tile Stop', () => {
       await result.current.cancelRun()
     })
 
-    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME })
+    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME, revert_changes: true })
     expect(state).toMatchObject({ busy: false, interrupted: true })
     expect(gatewayCalls).not.toContain('process.kill')
     expect(($backgroundStatusBySession.get()[RUNTIME] ?? []).map(row => [row.id, row.state])).toEqual([

@@ -298,6 +298,16 @@ class PersistedTurn(Payload):
     submission_id: str | None = None
 
 
+class RevertedFiles(Payload):
+    """What a Stop's ``revert_changes`` undid (``agent/turn_file_journal.py``), as absolute host paths.
+    ``skipped``: changed again since Hermes wrote them (kept as they are) or never copied (too large)."""
+
+    restored: list[str] = []
+    removed: list[str] = []
+    skipped: list[str] = []
+    failed: list[str] = []
+
+
 class MessageCompletePayload(Payload):
     """``prompt_turn._complete_turn_payload`` / ``session_auto_continue._emit_terminal_turn_error`` /
     ``agent_callbacks._mirror_subagent_to_child`` (child watch mirror: ``text``, plus ``status`` for a completed child) /
@@ -322,6 +332,8 @@ class MessageCompletePayload(Payload):
     persisted_turn: PersistedTurn | None = None
     #: An interrupted turn its interrupter will continue (``session.interrupt`` ``resume``): not stopped for good.
     paused: bool | None = None
+    #: The user's Stop undid the turn's file changes (``session.interrupt`` ``revert_changes``).
+    reverted_files: RevertedFiles | None = None
 
 
 event("message.complete", MessageCompletePayload, doc="The turn ended: final text, usage and outcome.")

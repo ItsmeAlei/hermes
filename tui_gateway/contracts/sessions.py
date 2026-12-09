@@ -635,6 +635,9 @@ class SessionInterruptParams(SessionParams):
     #: The caller pauses the turn and continues it itself (a hidden ``prompt.submit``): its ``message.complete``
     #: says ``paused``. A plain interrupt (the user's Stop) for the same turn wins.
     resume: bool | None = None
+    #: The user's Stop asks to undo the stopped turn's file changes (``agent/turn_file_journal.py``): its
+    #: ``message.complete`` carries ``reverted_files``. Ignored with ``resume``.
+    revert_changes: bool | None = None
 
 
 class InterruptStatus(WireEnum):

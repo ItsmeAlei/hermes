@@ -29,6 +29,9 @@ export const deNotices = {
     compactedTurnUnavailable:
       'Diese Nachricht wurde beim Komprimieren des Chats zusammengefasst und kann nicht mehr wiederhergestellt oder bearbeitet werden.',
     staleTurnUnavailable: 'Diese Nachricht ist nicht mehr im Verlauf dieses Chats.',
+    stopRevertedFiles: (undone, kept) =>
+      `Gestoppt. Hermes' Änderungen an ${undone} ${undone === 1 ? 'Datei' : 'Dateien'} rückgängig gemacht` +
+      (kept ? `, ${kept} von dir seitdem geänderte behalten.` : '.'),
     sessionCommands: deSessionCommands,
     desktopCommands: deDesktopCommands
   },

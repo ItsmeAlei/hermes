@@ -294,6 +294,8 @@ export type GatewayEventPayload = {
   response_reused?: MessageCompletePayload['response_reused']
   // message.complete — an interrupted turn its interrupter continues by itself (store/paused-replies.ts).
   paused?: MessageCompletePayload['paused']
+  // message.complete — a Stop undid the turn's file edits (session.interrupt `revert_changes`).
+  reverted_files?: MessageCompletePayload['reverted_files']
   persisted_turn?: PersistedTurn | null
   // message.complete — history-commit note the gateway surfaced instead of dropping.
   warning?: string

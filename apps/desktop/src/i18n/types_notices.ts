@@ -26,6 +26,8 @@ export interface NoticeTranslations {
     compactedTurnUnavailable: string
     /** The same refusal for any other stale target: undone in another window, not a user turn, or gone. */
     staleTurnUnavailable: string
+    /** A Stop undid the stopped turn's file edits: files put back, and files kept because they changed since. */
+    stopRevertedFiles: (undone: number, kept: number) => string
     /** Typed /undo /retry /steer /queue lines (the Ink TUI's wording on the same gateway). */
     sessionCommands: SessionCommandNotices
     /** Desktop-side /rollback /agents /config /history /save /export /import /timestamps lines. */

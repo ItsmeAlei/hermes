@@ -29,6 +29,9 @@ export const enNotices = {
     compactedTurnUnavailable:
       "That message was summarized when the chat was compressed, so it can't be restored or edited anymore.",
     staleTurnUnavailable: "That message is no longer in this chat's history.",
+    stopRevertedFiles: (undone, kept) =>
+      `Stopped. Undid Hermes' changes to ${undone} ${undone === 1 ? 'file' : 'files'}` +
+      (kept ? `, kept ${kept} you changed since.` : '.'),
     sessionCommands: enSessionCommands,
     desktopCommands: enDesktopCommands
   },

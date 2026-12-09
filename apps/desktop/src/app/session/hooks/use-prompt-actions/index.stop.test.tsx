@@ -112,7 +112,8 @@ describe('main chat Stop', () => {
 
     expect(requestGateway).toHaveBeenCalledWith('session.interrupt', {
       session_id: RUNTIME_SESSION_ID,
-      hold_queue: true
+      hold_queue: true,
+      revert_changes: true
     })
   })
 

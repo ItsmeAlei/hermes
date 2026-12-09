@@ -9565,6 +9565,18 @@
             ],
             "default": null,
             "title": "Hold Queue"
+          },
+          "revert_changes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Revert Changes"
           }
         },
         "required": [
@@ -25902,6 +25914,17 @@
             ],
             "default": null,
             "title": "Paused"
+          },
+          "reverted_files": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevertedFiles"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "title": "MessageCompletePayload",
@@ -36950,6 +36973,46 @@
         "title": "ResumePhaseStatus",
         "type": "string"
       },
+      "RevertedFiles": {
+        "additionalProperties": false,
+        "description": "What a Stop's ``revert_changes`` undid (``agent/turn_file_journal.py``), as absolute host paths.\n``skipped``: changed again since Hermes wrote them (kept as they are) or never copied (too large).",
+        "properties": {
+          "restored": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Restored",
+            "type": "array"
+          },
+          "removed": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "skipped": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "failed": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed",
+            "type": "array"
+          }
+        },
+        "title": "RevertedFiles",
+        "type": "object"
+      },
       "ReviewSummaryPayload": {
         "additionalProperties": false,
         "description": "``server`` background_review_callback.",
@@ -41375,6 +41438,18 @@
             ],
             "default": null,
             "title": "Resume"
+          },
+          "revert_changes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Revert Changes"
           }
         },
         "required": [

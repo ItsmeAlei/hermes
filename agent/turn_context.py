@@ -700,6 +700,10 @@ def _reset_per_turn_agent_state(agent: Any) -> None:
         setattr(agent, name, value)
     agent._turn_failed_file_mutations = {}
     agent._turn_file_mutation_paths = set()
+    _journal = getattr(agent, "_turn_file_journal", None)
+    if _journal is not None:
+        _journal.reset()  # Stop undoes only the turn it stopped (agent/turn_file_journal.py)
+    agent._revert_files_on_stop = False  # a Stop that outlived its turn reaches no later one
     agent._tool_guardrails.reset_for_turn()
     _reset_consol = getattr(agent._memory_store, "reset_consolidation_failures", None)
     if callable(_reset_consol):

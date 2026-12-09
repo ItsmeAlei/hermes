@@ -24,6 +24,8 @@ export const zhNotices = {
     mcpReloadUnavailable: servers => `未能连接：${servers}`,
     compactedTurnUnavailable: '这条消息在压缩对话时已被概括，无法再恢复或编辑。',
     staleTurnUnavailable: '这条消息已不在此对话的历史记录中。',
+    stopRevertedFiles: (undone, kept) =>
+      `已停止。已撤销 Hermes 对 ${undone} 个文件的更改` + (kept ? `，保留了你之后修改过的 ${kept} 个。` : '。'),
     sessionCommands: zhSessionCommands,
     desktopCommands: zhDesktopCommands
   },

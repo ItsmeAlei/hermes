@@ -93,6 +93,9 @@ export const arBoot = {
     mcpReloadUnavailable: servers => `تعذّر الاتصال: ${servers}`,
     compactedTurnUnavailable: 'تم تلخيص هذه الرسالة عند ضغط المحادثة، لذا لم يعد بالإمكان استعادتها أو تحريرها.',
     staleTurnUnavailable: 'لم تعد هذه الرسالة موجودة في سجل هذه المحادثة.',
+    stopRevertedFiles: (undone, kept) =>
+      `تم الإيقاف. تم التراجع عن تغييرات Hermes في ${undone} من الملفات` +
+      (kept ? `، مع الإبقاء على ${kept} عدّلتها بعد ذلك.` : '.'),
     sessionCommands: arSessionCommands,
     desktopCommands: arDesktopCommands
   },

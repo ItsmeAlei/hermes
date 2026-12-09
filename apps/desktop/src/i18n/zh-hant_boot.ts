@@ -94,6 +94,8 @@ export const zhHantBoot = {
     mcpReloadUnavailable: servers => `未能連線：${servers}`,
     compactedTurnUnavailable: '這則訊息在壓縮對話時已被摘要，無法再還原或編輯。',
     staleTurnUnavailable: '這則訊息已不在此對話的歷史記錄中。',
+    stopRevertedFiles: (undone, kept) =>
+      `已停止。已復原 Hermes 對 ${undone} 個檔案的變更` + (kept ? `，保留了你之後修改過的 ${kept} 個。` : '。'),
     sessionCommands: zhHantSessionCommands,
     desktopCommands: zhHantDesktopCommands
   },

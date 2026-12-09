@@ -1,3 +1,5 @@
+import { JsonRpcGatewayError } from '@hermes/shared'
+
 import type { ClientSessionState } from '@/app/types'
 import { clearClarifyRequest } from '@/store/clarify'
 import { setSessionCompacting } from '@/store/compaction'
@@ -170,4 +172,46 @@ export function stopInterruptParams(liveId: string, queueKeys: (null | string | 
   const hold = keys.some(key => isQueueParked(key) && ownerHoldsQueueOf(key))
 
   return hold ? { session_id: liveId, hold_queue: true } : { session_id: liveId }
+}
+
+type InterruptRequest = (method: string, params: Record<string, unknown>) => Promise<unknown>
+
+/** Whether a gateway refused `revert_changes` as an unknown key: a backend older than the undo
+ *  (legacy `hermes serve` answers 4000 naming it, the canonical owner 4001 with it in `fields`). */
+function refusedRevertChanges(error: unknown): boolean {
+  if (!(error instanceof JsonRpcGatewayError) || (error.code !== 4000 && error.code !== 4001)) {
+    return false
+  }
+
+  if (error.message.includes('revert_changes')) {
+    return true
+  }
+
+  const fields = (error.data as { fields?: unknown } | undefined)?.fields
+
+  return Array.isArray(fields) && fields.some(field => String(field).includes('revert_changes'))
+}
+
+/**
+ * The Stop's `session.interrupt`. It also asks the gateway to undo the stopped turn's file edits
+ * (`revert_changes`): every file the turn's write/patch tools changed goes back to how it was, unless it
+ * changed again since (the person's own edits are kept). A backend that predates the undo refuses the key
+ * before stopping anything, so the Stop is re-sent without it.
+ */
+export async function interruptForStop(
+  request: InterruptRequest,
+  liveId: string,
+  queueKeys: (null | string | undefined)[]
+): Promise<unknown> {
+  const params = stopInterruptParams(liveId, queueKeys)
+
+  try {
+    return await request('session.interrupt', { ...params, revert_changes: true })
+  } catch (error) {
+    if (!refusedRevertChanges(error)) {
+      throw error
+    }
+
+    return await request('session.interrupt', params)
+  }
 }

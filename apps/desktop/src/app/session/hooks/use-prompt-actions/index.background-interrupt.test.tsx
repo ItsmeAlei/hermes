@@ -106,7 +106,7 @@ describe('usePromptActions background processes: interrupt vs rewind', () => {
       ['bg-review', 'running']
     ])
 
-    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME_SESSION_ID })
+    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME_SESSION_ID, revert_changes: true })
     expect(requestGateway).not.toHaveBeenCalledWith('process.kill', expect.anything())
     expect(killed()).toBe(false)
 
@@ -147,7 +147,7 @@ describe('usePromptActions background processes: interrupt vs rewind', () => {
     expect(handle.state().messages.at(-1)?.parts).toEqual([
       expect.objectContaining({ type: 'text', text: 'received before Stop' })
     ])
-    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME_SESSION_ID })
+    expect(requestGateway).toHaveBeenCalledWith('session.interrupt', { session_id: RUNTIME_SESSION_ID, revert_changes: true })
     expect(killed()).toBe(false)
   })
 

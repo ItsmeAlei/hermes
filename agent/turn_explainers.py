@@ -139,6 +139,13 @@ class TurnExplainersMixin:
             changed = getattr(self, "_turn_file_mutation_paths", None)
             if changed is not None:
                 changed.update(landed_paths)
+            # What Hermes left in each file, so Stop can undo the turn (agent/turn_file_journal.py).
+            with suppress(Exception):
+                from agent.turn_file_journal import host_path_for_task, journal_for
+                if (journal := journal_for(self)) is not None:
+                    for _p in landed_paths:
+                        if (_host := host_path_for_task(_p, task_id)) is not None:
+                            journal.record_write(_host)
             # Feed the checkpoint agent-write ledger so /rollback's safe mode can tell
             # Hermes-authored content from later user hand-edits.
             mgr = getattr(self, "_checkpoint_mgr", None)

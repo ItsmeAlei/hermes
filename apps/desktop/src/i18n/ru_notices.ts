@@ -29,6 +29,9 @@ export const ruNotices = {
     compactedTurnUnavailable:
       'Это сообщение было сжато в краткое изложение при сжатии чата, поэтому его больше нельзя восстановить или изменить.',
     staleTurnUnavailable: 'Этого сообщения больше нет в истории этого чата.',
+    stopRevertedFiles: (undone, kept) =>
+      `Остановлено. Изменения Hermes отменены в файлах: ${undone}` +
+      (kept ? `; оставлены файлы, которые вы изменили после: ${kept}.` : '.'),
     sessionCommands: ruSessionCommands,
     desktopCommands: ruDesktopCommands
   },

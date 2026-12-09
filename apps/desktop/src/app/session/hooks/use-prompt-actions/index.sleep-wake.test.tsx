@@ -423,13 +423,13 @@ describe('usePromptActions sleep/wake session recovery', () => {
     await handle!.cancelRun()
 
     expect(calls.map(c => c.method)).toEqual(['session.interrupt', 'session.resume', 'session.interrupt'])
-    expect(calls[0]?.params).toEqual({ session_id: RUNTIME_SESSION_ID })
+    expect(calls[0]?.params).toEqual({ session_id: RUNTIME_SESSION_ID, revert_changes: true })
     expect(calls[1]?.params).toEqual({
       session_id: STORED_SESSION_ID,
       source: 'desktop',
       omit_messages: true
     })
-    expect(calls[2]?.params).toEqual({ session_id: RECOVERED_SESSION_ID })
+    expect(calls[2]?.params).toEqual({ session_id: RECOVERED_SESSION_ID, revert_changes: true })
   })
 
   it('clears the active and cached turn clocks when stopping a turn', async () => {

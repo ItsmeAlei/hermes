@@ -317,6 +317,8 @@ class CanonicalInterruptParams(CanonicalControlParams):
     # A person's Stop: the input queued now stays queued until ``prompt.resume_queue`` or their next
     # ``prompt.submit`` (an interrupt that exists to reach the queue, like send-now, omits it).
     hold_queue: bool | None = None
+    # A person's Stop that also undoes the stopped turn's file edits (``agent/turn_file_journal.py``).
+    revert_changes: bool | None = None
 
 
 class CanonicalCorrectionParams(CanonicalControlParams):

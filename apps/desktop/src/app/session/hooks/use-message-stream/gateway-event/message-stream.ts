@@ -492,6 +492,15 @@ export function handleMessageStreamEvent(ctx: GatewayEventContext): boolean {
       notify({ kind: 'warning', message: payload.warning })
     }
 
+    // The Stop undid the turn's file edits (stop-turn.ts `interruptForStop`): say what was put back.
+    const reverted = payload?.reverted_files
+    const undone = (reverted?.restored?.length ?? 0) + (reverted?.removed?.length ?? 0)
+    const kept = reverted?.skipped?.length ?? 0
+
+    if (undone || kept) {
+      notify({ kind: 'info', message: translateNow('promptNotices.stopRevertedFiles', undone, kept) })
+    }
+
     if (isActiveEvent) {
       setTurnStartedAt(null)
 

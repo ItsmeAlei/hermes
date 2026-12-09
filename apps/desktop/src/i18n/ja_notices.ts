@@ -28,6 +28,9 @@ export const jaNotices = {
     mcpReloadUnavailable: servers => `接続できませんでした: ${servers}`,
     compactedTurnUnavailable: 'このメッセージはチャットの圧縮時に要約されたため、復元や編集はできなくなりました。',
     staleTurnUnavailable: 'このメッセージはこのチャットの履歴にはもうありません。',
+    stopRevertedFiles: (undone, kept) =>
+      `停止しました。Hermes による ${undone} 件のファイル変更を元に戻しました` +
+      (kept ? `（その後あなたが変更した ${kept} 件はそのままです）。` : '。'),
     sessionCommands: jaSessionCommands,
     desktopCommands: jaDesktopCommands
   },

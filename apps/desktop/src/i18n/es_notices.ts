@@ -29,6 +29,9 @@ export const esNotices = {
     compactedTurnUnavailable:
       'Ese mensaje se resumió al comprimir el chat, así que ya no se puede restaurar ni editar.',
     staleTurnUnavailable: 'Ese mensaje ya no está en el historial de este chat.',
+    stopRevertedFiles: (undone, kept) =>
+      `Detenido. Se deshicieron los cambios de Hermes en ${undone} ${undone === 1 ? 'archivo' : 'archivos'}` +
+      (kept ? `; se conservaron ${kept} que cambiaste después.` : '.'),
     sessionCommands: esSessionCommands,
     desktopCommands: esDesktopCommands
   },

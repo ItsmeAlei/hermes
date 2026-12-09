@@ -29,6 +29,9 @@ export const frNotices = {
     compactedTurnUnavailable:
       'Ce message a été résumé lors de la compression de la conversation : il ne peut plus être restauré ni modifié.',
     staleTurnUnavailable: 'Ce message ne fait plus partie de l’historique de cette discussion.',
+    stopRevertedFiles: (undone, kept) =>
+      `Arrêté. Modifications de Hermes annulées dans ${undone} ${undone === 1 ? 'fichier' : 'fichiers'}` +
+      (kept ? `, ${kept} modifié(s) par vous depuis conservé(s).` : '.'),
     sessionCommands: frSessionCommands,
     desktopCommands: frDesktopCommands
   },
