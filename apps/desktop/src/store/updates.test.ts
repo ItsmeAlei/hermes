@@ -110,6 +110,7 @@ const {
   $updateEverything,
   $updateOverlayOpen,
   $updateOverlayTarget,
+  checkThenUpdate,
   requestActiveUpdate,
   resetUpdateApplyState,
   startUpdatePoller,
@@ -633,6 +634,27 @@ describe('requestActiveUpdate', () => {
     await applyBackendUpdate()
 
     expect($backendUpdateApply.get().command).toBe('hermes update')
+  })
+
+  // Statusbar Update button: a fresh check decides, and "nothing new" opens nothing.
+  it('checkThenUpdate does nothing when the fresh check finds nothing new', async () => {
+    setRemote(false)
+    $updateStatus.set(status({ behind: 3 }))
+    checkClientMock.mockResolvedValue(status({ behind: 0 }))
+
+    await expect(checkThenUpdate()).resolves.toBe('current')
+
+    expect(checkClientMock).toHaveBeenCalledWith({ force: true })
+    expect(applyClientMock).not.toHaveBeenCalled()
+    expect($updateOverlayOpen.get()).toBe(false)
+  })
+
+  it('checkThenUpdate updates when the fresh check finds new changes', async () => {
+    setRemote(false)
+    checkClientMock.mockResolvedValue(status({ behind: 2 }))
+
+    await expect(checkThenUpdate()).resolves.toBe('updating')
+    await vi.waitFor(() => expect(applyClientMock).toHaveBeenCalled())
   })
 })
 

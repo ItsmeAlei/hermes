@@ -1,6 +1,6 @@
 import { gaugeTitle } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { $apiRequestScope } from '@/api/client'
@@ -85,8 +85,8 @@ import {
   $updateApply,
   $updateStatus,
   backendStatusScopeKey,
+  checkThenUpdate,
   openUpdateOverlayFor,
-  requestActiveUpdate,
   versionScopeKey
 } from '@/store/updates'
 import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
@@ -571,19 +571,35 @@ export function useStatusbarItems({
     rollbackBody
   ])
 
-  // One click to the same flow as the palette's and menu's "Update Hermes": installs when
-  // something is waiting, otherwise opens the updates overlay so its check can answer.
+  // Checks first and updates only when something newer is waiting; when already
+  // current it opens nothing and just says so in its tooltip.
+  const [updateNowCheck, setUpdateNowCheck] = useState<'checking' | 'current' | 'failed' | null>(null)
+
   const updateNowItem = useMemo<StatusbarItem>(() => {
-    const applying = updateApply.applying || backendUpdateApply.applying
+    const checking = updateNowCheck === 'checking'
+    const busy = checking || updateApply.applying || backendUpdateApply.applying
+
+    const title = checking
+      ? t.updates.checking
+      : updateNowCheck === 'current'
+        ? t.updates.onLatest
+        : updateNowCheck === 'failed'
+          ? t.updates.cantReach
+          : t.commandCenter.updateHermes
 
     return {
-      disabled: applying,
+      disabled: busy,
       hidden: cloudOwnsUpdates.client,
-      icon: applying ? <Loader2 className="size-3 animate-spin" /> : <Codicon name="cloud-download" size="0.75rem" />,
+      icon: busy ? <Loader2 className="size-3 animate-spin" /> : <Codicon name="cloud-download" size="0.75rem" />,
       id: 'update-now',
       label: t.common.update,
-      onSelect: () => requestActiveUpdate(),
-      title: t.commandCenter.updateHermes,
+      onSelect: () => {
+        setUpdateNowCheck('checking')
+        void checkThenUpdate()
+          .then(result => setUpdateNowCheck(result === 'updating' ? null : result))
+          .catch(() => setUpdateNowCheck('failed'))
+      },
+      title,
       toggleLabel: t.commandCenter.updateHermes,
       variant: 'action'
     }
@@ -592,7 +608,11 @@ export function useStatusbarItems({
     cloudOwnsUpdates.client,
     t.commandCenter.updateHermes,
     t.common.update,
-    updateApply.applying
+    t.updates.cantReach,
+    t.updates.checking,
+    t.updates.onLatest,
+    updateApply.applying,
+    updateNowCheck
   ])
 
   const backendVersionItem = useMemo<StatusbarItem | null>(

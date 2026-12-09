@@ -660,6 +660,39 @@ export function requestActiveUpdate(): void {
 // without replacing $connection, so the connection identity alone is not enough.
 let versionRequestSeq = 0
 
+/** True when a fresh check found something newer to install. */
+const statusHasUpdate = (status: DesktopUpdateStatus | null): boolean =>
+  Boolean(status && !status.error && ((status.behind ?? 0) > 0 || status.updateAvailable))
+
+/**
+ * Statusbar Update button: check every target the update would cover, and run
+ * the usual update only when that check finds something newer. Opens nothing
+ * when already current, so the button is a quiet no-op then.
+ */
+export async function checkThenUpdate(): Promise<'current' | 'failed' | 'updating'> {
+  const target = activeUpdateTarget()
+
+  if (cloudOwnsUpdates(target)) {
+    return 'current'
+  }
+
+  const checkClient = target === 'client' || hasMultipleUpdateTargets()
+  const checkBackend = target === 'backend' || (hasMultipleUpdateTargets() && !cloudOwnsUpdates('backend'))
+
+  const statuses = await Promise.all([
+    checkClient ? checkUpdates({ force: true }) : null,
+    checkBackend ? checkBackendUpdates({ force: true }) : null
+  ])
+
+  if (statuses.some(statusHasUpdate)) {
+    requestActiveUpdate()
+
+    return 'updating'
+  }
+
+  return statuses.some(status => status?.error) ? 'failed' : 'current'
+}
+
 export function versionScopeKey(
   conn: HermesConnection | null = $connection.get(),
   scope: { connectionId: null | string; profile: null | string } = $apiRequestScope.get()
