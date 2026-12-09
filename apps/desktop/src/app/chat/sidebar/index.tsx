@@ -132,7 +132,7 @@ import {
   ownerLookupSessionRows,
   sessionPinId
 } from '@/store/session'
-import { $sessionDotStateById, sessionStatusBucket } from '@/store/session-dot-state'
+import { $sessionDotStateById, hasLiveTurn, sessionStatusBucket } from '@/store/session-dot-state'
 import { $focusedSessionIsTile, $focusedStoredSessionId } from '@/store/session-focus'
 import { $unconfirmedPinWrites } from '@/store/session-pin-sync'
 import { $removedSessionIds } from '@/store/session-removal'
@@ -1344,9 +1344,33 @@ export function ChatSidebar({
   // The flat Sessions list leaves out what the Projects section above it shows,
   // the way it leaves out pins. Grouped, archived and search views keep every
   // session.
-  const displayAgentSessions = useMemo(
+  //
+  // The Active section above Sessions lists the flat Sessions rows that have a
+  // live turn (working, stalled, background work, delegating, or waiting on an
+  // answer). A row moves there while it runs and drops back into Sessions the
+  // moment its turn ends; the section hides itself when nothing is running.
+  const flatSessions = useMemo(
     () => (flatProjectsShown ? agentSessions.filter(session => !isInProjectList(session)) : agentSessions),
     [flatProjectsShown, agentSessions, isInProjectList]
+  )
+
+  const isLiveSession = useCallback(
+    (session: SessionInfo) => {
+      const state = dotStates[session.id]
+
+      return state !== undefined && hasLiveTurn(state)
+    },
+    [dotStates]
+  )
+
+  const activeSessions = useMemo(
+    () => (flatProjectsShown ? flatSessions.filter(isLiveSession) : []),
+    [flatProjectsShown, flatSessions, isLiveSession]
+  )
+
+  const displayAgentSessions = useMemo(
+    () => (activeSessions.length ? flatSessions.filter(session => !isLiveSession(session)) : flatSessions),
+    [activeSessions.length, flatSessions, isLiveSession]
   )
 
   // Pagination is scope-aware. In "All profiles" mode it tracks the global
@@ -1768,6 +1792,30 @@ export function ChatSidebar({
                 sessions={projectListSessions}
                 showProfileTags={showAllProfiles}
                 sortable={projectListSessions.length > 1}
+              />
+            )}
+
+            {activeSessions.length > 0 && (
+              <SidebarSessionsSection
+                activeSessionId={activeSidebarSessionId}
+                card={cardRows}
+                collapsible={false}
+                contentClassName="flex flex-col gap-px rounded-lg pb-2 pt-1"
+                emptyState={null}
+                label={s.projects.activeLabel}
+                onArchiveSession={onArchiveSession}
+                onBranchSession={onBranchSession}
+                onDeleteSession={onDeleteSession}
+                onResumeSession={onResumeSession}
+                onToggle={() => undefined}
+                onTogglePin={pinSession}
+                onToggleUnread={toggleUnread}
+                open
+                pinned={false}
+                preserveOrder
+                rootClassName="shrink-0 p-0 pb-1"
+                sessions={activeSessions}
+                showProfileTags={showAllProfiles}
               />
             )}
 

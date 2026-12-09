@@ -4,6 +4,7 @@ export const ruProjects: NonNullable<TranslationOverrides['sidebar']>['projects'
   showAllSessions: 'Показать все сессии',
   sectionLabel: 'Проекты',
   dropHint: 'Перетащите чат сюда, чтобы добавить его',
+  activeLabel: 'Активные',
   home: 'Главная',
   newButton: 'Новый проект',
   createTitle: 'Новый проект',

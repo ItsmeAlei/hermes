@@ -119,6 +119,7 @@ export const zhHantChrome = {
       showAllSessions: '顯示所有工作階段',
       sectionLabel: '專案',
       dropHint: '將對話拖到這裡即可加入',
+      activeLabel: '進行中',
       home: '主頁',
       autoDiscovered: '自動探索',
       showAllCount: count => `顯示全部 ${count} 個工作階段`,

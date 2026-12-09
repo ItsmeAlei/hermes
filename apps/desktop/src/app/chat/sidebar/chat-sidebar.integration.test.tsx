@@ -33,6 +33,7 @@ import {
   $workspaceCwdOwner
 } from '@/store/session'
 import { $removedSessionIds } from '@/store/session-removal'
+import { $sessionStates } from '@/store/session-states'
 import { SIDEBAR_NAV_PREFS_AREA } from '@/store/sidebar-nav'
 import { makeSessionInfo } from '@/test/session-info'
 
@@ -625,5 +626,42 @@ describe('ChatSidebar flat Projects section', () => {
 
     expect(projects?.textContent).toContain(en.sidebar.projects.dropHint)
     expect(screen.getByText('Tile one')).toBeTruthy()
+  })
+})
+
+describe('ChatSidebar Active section', () => {
+  afterEach(() => {
+    cleanup()
+    $sessionStates.set({})
+    $sessions.set([])
+  })
+
+  it('lists working sessions above Sessions and drops them back when the turn ends', () => {
+    $sessions.set(sessionRows)
+
+    renderSidebar('/', 'chat')
+
+    expect(screen.queryByText(en.sidebar.projects.activeLabel)).toBeNull()
+
+    act(() =>
+      $sessionStates.set({ 'tile-one': { busy: true, messages: [], model: 'm', turnStartedAt: Date.now() } as never })
+    )
+
+    const activeLabel = screen.getByText(en.sidebar.projects.activeLabel)
+    const sessionsLabel = screen.getByText('Sessions')
+
+    expect(activeLabel.compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByText('Tile one')).toHaveLength(1)
+    expect(
+      screen.getByText('Tile one').compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      screen.getByText('Tile two').compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_PRECEDING
+    ).toBeTruthy()
+
+    act(() => $sessionStates.set({ 'tile-one': { busy: false, messages: [] } as never }))
+
+    expect(screen.queryByText(en.sidebar.projects.activeLabel)).toBeNull()
+    expect(screen.getAllByText('Tile one')).toHaveLength(1)
   })
 })

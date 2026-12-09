@@ -4,6 +4,7 @@ export const enProjects: Translations['sidebar']['projects'] = {
   showAllSessions: 'Show all sessions',
   sectionLabel: 'Projects',
   dropHint: 'Drag a chat here to add it',
+  activeLabel: 'Active',
   home: 'Home',
   autoDiscovered: 'Auto-discovered',
   newButton: 'New project',

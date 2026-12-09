@@ -3,6 +3,7 @@ export interface SidebarProjectsTranslations {
   showAllSessions: string
   sectionLabel: string
   dropHint: string
+  activeLabel: string
   home: string
   autoDiscovered: string
   newButton: string
