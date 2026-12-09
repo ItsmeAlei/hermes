@@ -1387,11 +1387,17 @@
   opacity: 0.55;
 }
 
-/* Slower than the composer's working arc: it is ambient, it never stops. */
+/* The open session's ring orbits only while Hermes works there; idle, it holds
+   a still, even glow (`arc-still`, the same ring reduced motion falls back to). */
 .arc-border.arc-current,
 :root.dark .arc-border.arc-current {
   --arc-width: 0.09375rem;
   --arc-duration: 3.6s;
+}
+
+.arc-border.arc-current.arc-still::before {
+  animation: none;
+  background: color-mix(in srgb, var(--arc-c1) 55%, transparent);
 }
 
 /* HUD composer — same travelling arc as a working sidebar row, 2px and pill-

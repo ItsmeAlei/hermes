@@ -185,12 +185,31 @@ const renderRow = (session: SessionInfo, extra?: { card?: boolean; isSelected?: 
 // HADESK-284 removes the `.arc-border.arc-row` border sweep from sidebar rows as a
 // running indicator; only the open session wears an arc (see "current session").
 describe('SidebarSessionRow current session', () => {
-  it('orbits a light around the open session and marks it as current', () => {
+  afterEach(() => {
+    clearAllSessionStates()
+  })
+
+  it('rings the open session and marks it as current', () => {
     const { container } = renderRow(makeSession({ title: 'Open' }), { isSelected: true })
     const row = container.querySelector('[data-session-row]')
 
     expect(row?.hasAttribute('data-current-session')).toBe(true)
     expect(row?.querySelector('.arc-border.arc-current')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('holds the light still while the open session is idle', () => {
+    const { container } = renderRow(makeSession({ title: 'Idle' }), { isSelected: true })
+
+    expect(container.querySelector('.arc-current')?.classList.contains('arc-still')).toBe(true)
+  })
+
+  it('orbits the light only while Hermes is working in the open session', () => {
+    publishSessionState('rt1', { ...createClientSessionState('s1'), busy: true })
+
+    const { container } = renderRow(makeSession({ title: 'Working' }), { isSelected: true })
+
+    expect(container.querySelector('[data-session-row]')?.getAttribute('data-working')).toBe('true')
+    expect(container.querySelector('.arc-current')?.classList.contains('arc-still')).toBe(false)
   })
 
   it('leaves other sessions unmarked, so the sidebar can dim them', () => {
