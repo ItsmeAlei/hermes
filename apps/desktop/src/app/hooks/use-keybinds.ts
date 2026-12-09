@@ -119,6 +119,7 @@ import {
 } from '../chat/composer/focus'
 import { handleComposerFocusChord } from '../chat/composer/focus-chord'
 import { handleWindowPaste } from '../chat/composer/paste-to-focus'
+import { RICH_INPUT_SLOT } from '../chat/composer/rich-editor'
 import { handleSubagentPopoverScrollKey } from '../chat/sidebar/portal/portal-subagent-popover'
 import { openSession, promoteSessionToMain } from '../open-session'
 import {
@@ -144,6 +145,20 @@ function keybindYieldsToActiveLayer(event: KeyboardEvent, combo: string): boolea
   // without also aborting a running turn (`composer.cancel`). The open subagent popover owns it the
   // same way, so its dismissal never also answers a pending approval.
   return event.key === 'Escape' && !isTopEscapeLayer(ESCAPE_PRIORITY.subagentPopover - 1)
+}
+
+// Opening a session hands the caret to the composer, so a bare Delete never
+// reached `session.delete` from there. An EMPTY composer has nothing for Delete
+// to erase, so the key belongs to the session; with any text it stays the
+// editor's.
+function emptyComposerYieldsDelete(actionId: string, target: EventTarget | null): boolean {
+  if (actionId !== 'session.delete' || !(target instanceof HTMLElement)) {
+    return false
+  }
+
+  const editor = target.closest<HTMLElement>(`[data-slot="${RICH_INPUT_SLOT}"]`)
+
+  return editor !== null && !editor.textContent?.replaceAll('\u200b', '').trim()
 }
 
 function handlePreComboKey(event: KeyboardEvent): boolean {
@@ -670,7 +685,11 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
       // Actions bound to the chord, in registration order. The first runs; a
       // `passthrough` action that declines hands the chord to the next.
       for (const actionId of actionIds) {
-        if (isEditableTarget(event.target) && !actionAllowedInInput(actionId, combo)) {
+        if (
+          isEditableTarget(event.target) &&
+          !actionAllowedInInput(actionId, combo) &&
+          !emptyComposerYieldsDelete(actionId, event.target)
+        ) {
           return
         }
 

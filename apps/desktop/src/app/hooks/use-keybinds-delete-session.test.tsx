@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import { RICH_INPUT_SLOT } from '../chat/composer/rich-editor'
+
 vi.mock('@/themes/context', () => ({
   useTheme: () => ({ resolvedMode: 'light', setMode: vi.fn() })
 }))
@@ -53,4 +55,23 @@ it('leaves Delete to the text field while the user is typing', async () => {
   const composer = document.createElement('textarea')
 
   expect(await pressDeleteOn(composer)).not.toHaveBeenCalled()
+})
+
+// jsdom has no isContentEditable, so the composer's contenteditable claims it by hand.
+function composer(text: string) {
+  const editor = document.createElement('div')
+  editor.dataset.slot = RICH_INPUT_SLOT
+  editor.tabIndex = 0
+  editor.textContent = text
+  Object.defineProperty(editor, 'isContentEditable', { value: true })
+
+  return editor
+}
+
+it('asks to delete the session from the empty composer that opening it focused', async () => {
+  expect(await pressDeleteOn(composer(''))).toHaveBeenCalledOnce()
+})
+
+it('leaves Delete to the composer while it holds a draft', async () => {
+  expect(await pressDeleteOn(composer('half a thought'))).not.toHaveBeenCalled()
 })
