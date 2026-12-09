@@ -192,11 +192,11 @@ describe('applyAutoModelForTurn', () => {
     seed()
     setAutoModelEnabled(true)
     let asks = 0
-    const request = vi.fn(async <T>(): Promise<T> => (asks++ === 0 ? { confirm_required: true } : {}) as T)
+    const request = async <T>(): Promise<T> => (asks++ === 0 ? { confirm_required: true } : {}) as T
 
     const pick = await applyAutoModelForTurn({ request, sessionId: 's1', text: 'refactor submit.ts cleanly with tests' })
 
     expect(pick?.model).toBe('coder-max')
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(asks).toBe(2)
   })
 })
