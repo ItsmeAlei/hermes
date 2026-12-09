@@ -52,6 +52,7 @@ import {
   $sidebarProfileFilter,
   $sidebarProjectFilter,
   $sidebarProjectOrderIds,
+  $sidebarProjectsOpen,
   $sidebarRecentsOpen,
   $sidebarSessionOrderIds,
   $sidebarSessionOrderManual,
@@ -64,9 +65,11 @@ import {
   pinSession,
   SESSION_SEARCH_FOCUS_EVENT,
   setPinnedSessionOrder,
+  setSidebarAgentsGrouped,
   setSidebarCronOpen,
   setSidebarPinsOpen,
   setSidebarProjectOrderIds,
+  setSidebarProjectsOpen,
   setSidebarRecentsOpen,
   setSidebarSessionOrderIds,
   setSidebarSessionOrderManual,
@@ -175,6 +178,7 @@ import {
   useGatewayProjectTree,
   useRepoWorktreeMap
 } from './projects'
+import { SidebarProjectsListSection } from './projects-list-section'
 import { WorktreeDialog } from './projects/worktree-dialog'
 import { searchResultToSession } from './search-result-to-session'
 import {
@@ -407,6 +411,7 @@ export function ChatSidebar({
   const pinsOpen = useStore($sidebarPinsOpen)
   const agentsOpen = useStore($sidebarRecentsOpen)
   const cronOpen = useStore($sidebarCronOpen)
+  const projectsListOpen = useStore($sidebarProjectsOpen)
   // The sidebar highlight tracks the FOCUSED session — the interacted tile's
   // tab, else the main selection — so it stays 1:1 with whatever tab is active.
   const selectedSessionId = useStore($focusedStoredSessionId)
@@ -1174,6 +1179,19 @@ export function ChatSidebar({
     [projectModel, syncProjectCwd]
   )
 
+  // The flat view's Projects list: a row click is the ⌘K "go to project" —
+  // flip to grouped mode (the only view that can show a project's lanes) and
+  // enter it there.
+  const onOpenProjectFromList = useCallback(
+    (id: string) => {
+      setSidebarAgentsGrouped(true)
+      onEnterProject(id)
+    },
+    [onEnterProject]
+  )
+
+  const realProjects = useMemo(() => projectModel.filter(node => !node.isNoProject), [projectModel])
+
   // The section header must name what the section is showing. Grouped mode
   // reads "Projects" only while there IS a project switcher to show: a real
   // project row, or a tree still resolving (the loading state keeps the label
@@ -1891,6 +1909,20 @@ export function ChatSidebar({
                 )}
                 sessions={displayAgentSessions}
                 sortable={!showAllProfiles && agentSessions.length > 1}
+              />
+            )}
+
+            {/* Projects, right under Sessions: one row per real project. Grouped
+                mode already lists projects in the Sessions section above. */}
+            {!trimmedQuery && !worktreeGroupingActive && !showArchived && (
+              <SidebarProjectsListSection
+                emptyLabel={s.projects.newButton}
+                label={s.projects.sectionLabel}
+                onNewProject={openProjectCreate}
+                onOpenProject={onOpenProjectFromList}
+                onToggle={() => setSidebarProjectsOpen(!projectsListOpen)}
+                open={projectsListOpen}
+                projects={realProjects}
               />
             )}
 
