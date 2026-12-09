@@ -380,7 +380,9 @@ function SidebarSessionRowImpl({
           // metadata / preview lines below need the extra rows (#68119).
           !card && density !== 'compact' && 'min-h-[2.75rem]',
           !card && density === 'detailed' && 'min-h-[3.875rem]',
-          isSelected && 'bg-(--ui-row-active-background)',
+          // The open chat keeps its band under the pointer too: row-hover's lighter fill would read as
+          // the highlight slipping off the session you're in.
+          isSelected && 'bg-(--ui-row-active-background) hover:bg-(--ui-row-active-background)',
           // Open in another pane: the SAME band, just weaker. Its own mixed
           // token rather than row opacity — dimming the whole row would take
           // the title and the status dot down with it.
