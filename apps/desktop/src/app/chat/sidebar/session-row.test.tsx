@@ -195,6 +195,8 @@ describe('SidebarSessionRow current session', () => {
 
     expect(row?.hasAttribute('data-current-session')).toBe(true)
     expect(row?.querySelector('.arc-border.arc-current')?.getAttribute('aria-hidden')).toBe('true')
+    expect(row?.querySelector('.arc-glow')?.getAttribute('aria-hidden')).toBe('true')
+    expect(row?.querySelector('.arc-glow-fill')).not.toBeNull()
   })
 
   it('slows the glow while the open session is idle', () => {
@@ -219,6 +221,7 @@ describe('SidebarSessionRow current session', () => {
     expect(row).not.toBeNull()
     expect(row?.hasAttribute('data-current-session')).toBe(false)
     expect(container.querySelector('.arc-current')).toBeNull()
+    expect(container.querySelector('.arc-glow')).toBeNull()
   })
 })
 

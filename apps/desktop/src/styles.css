@@ -86,6 +86,7 @@
     .portal-indicator-orbit
   ),
 :root[data-renderer-animations-paused] .arc-border::before,
+:root[data-renderer-animations-paused] .arc-glow::before,
 :root[data-renderer-animations-paused]
   [data-slot='aui_assistant-message-content']
   .aui-md
@@ -1433,6 +1434,64 @@
   --arc-duration: 4s;
 }
 
+/* The glowing-button half: the same sweep, blurred, behind the row. The host
+   clips the spinning square to the row's shape first and the blur then spreads
+   that band past the row's edges (filter runs after overflow clipping), so the
+   light spills out like a glowing button. arc-glow-fill is the button's solid
+   body on top of it, so inside the row only the sharp ring shows. Both sit at
+   negative z in the row's own stacking context: under the row's text, over
+   its background. Same keyframes and duration as the ring, so they stay in
+   step. */
+[data-session-row][data-current-session] {
+  isolation: isolate;
+}
+
+.arc-glow {
+  --arc-c1: var(--portal-status-online, var(--ui-green));
+  --arc-duration: 1.8s;
+  pointer-events: none;
+  position: absolute;
+  inset: -0.0625rem;
+  z-index: -2;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  filter: blur(0.4375rem);
+  opacity: 0.9;
+}
+
+.arc-glow.arc-idle {
+  --arc-duration: 4s;
+}
+
+.arc-glow::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  aspect-ratio: 1;
+  background: conic-gradient(
+    transparent 0turn,
+    var(--arc-c1) 0.08turn,
+    var(--arc-c1) 0.17turn,
+    transparent 0.27turn
+  );
+  transform: translate(-50%, -50%);
+  will-change: transform;
+  animation: arc-current-spin var(--arc-duration) linear infinite;
+}
+
+.arc-glow-fill {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-md);
+  background:
+    linear-gradient(var(--ui-row-active-background) 0 0),
+    var(--dt-sidebar-bg, var(--sidebar));
+}
+
 /* The open session's status dot wears the same green as its ring. Amber
    (needs-input) keeps its colour: it's the one "act now" cue. Idle paints its
    project colour inline, hence the !important on fills. */
@@ -1465,6 +1524,12 @@
   .arc-border.arc-current::before {
     animation: none;
     background: color-mix(in srgb, var(--arc-c1) 55%, transparent);
+  }
+
+  /* A soft, even halo instead of a rotating one. */
+  .arc-glow::before {
+    animation: none;
+    background: color-mix(in srgb, var(--arc-c1) 35%, transparent);
   }
 }
 

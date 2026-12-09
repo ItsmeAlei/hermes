@@ -670,10 +670,18 @@ function SidebarSessionRowImpl({
             )
           })()}
         </SidebarRowCluster>
-        {/* The open session's outline: a rotating glow circles it, faster while
-            Hermes is working there and slower when idle. The shared flush row
-            arc, out of flow and pointer-transparent, so it never shifts or eats a click. */}
-        {isSelected && <span aria-hidden className={cn('arc-border arc-row arc-current', !liveTurn && 'arc-idle')} />}
+        {/* The open session as a glowing button: a blurred light rotates around
+            it and spills past its edges (arc-glow), a solid body sits on top
+            (arc-glow-fill), and the sharp ring traces the same sweep. Faster
+            while Hermes is working there, slower when idle. All out of flow
+            and pointer-transparent, so they never shift or eat a click. */}
+        {isSelected && (
+          <>
+            <span aria-hidden className={cn('arc-glow', !liveTurn && 'arc-idle')} />
+            <span aria-hidden className="arc-glow-fill" />
+            <span aria-hidden className={cn('arc-border arc-row arc-current', !liveTurn && 'arc-idle')} />
+          </>
+        )}
       </SidebarRowShell>
     </SessionContextMenu>
   )
