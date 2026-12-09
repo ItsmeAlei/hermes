@@ -45,6 +45,7 @@ import { queryClient } from './lib/query-client'
 import { installRendererAnimationPauseState } from './lib/renderer-loop-pause'
 import { installSelectionCopyColorGuard } from './lib/selection-copy-colors'
 import { isTransparentWindow } from './lib/transparent-windows'
+import { installTruncationTooltip } from './lib/truncation-tooltip'
 import { startUiPreferencesSync } from './lib/ui-preferences/sync'
 import { installBrowserTabTitle } from './store/browser-tab-title'
 import { installShellAttribute } from './store/shell-variant'
@@ -129,6 +130,8 @@ if (winParam === 'overlay') {
   // main window's visibility state to :root so decorative infinite
   // animations stop producing frames when nobody can see them.
   installRendererAnimationPauseState()
+  // Hovering an ellipsized label shows its full text above the cursor.
+  installTruncationTooltip()
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
