@@ -690,3 +690,45 @@ async def test_a_resume_expands_var_references_from_the_profiles_current_env(tmp
     finally:
         await owner.close()
         store.close_all_db_handles()
+
+
+KEYED = ('model: {default: m1, provider: custom, base_url: "http://127.0.0.1:9/v1", api_key: sk-old}\n'
+         'custom_providers: [{name: relay, base_url: "http://127.0.0.1:8/v1", api_key: rk-old}]\n'
+         'terminal: {backend: local}\n')
+
+
+@pytest.mark.asyncio
+async def test_a_key_rotated_in_the_profile_reaches_the_session_on_resume(tmp_path, monkeypatch):
+    """An old chat stays usable after its provider key changes: the next open re-reads the route's
+    credentials (its route choice stays) instead of refusing every turn until the user starts a new chat."""
+    from gateway.config import GatewayConfig
+    from gateway.session import SessionStore
+    from gateway.session_authority import initialize_session_authority
+    from gateway.session_controls import AuthorityConnection
+    from gateway.session_policy_credentials import recover_config_secrets
+    from persistence.core.errors import AuthorityRefusal
+    home = _home(monkeypatch)
+    (home / 'config.yaml').write_text(KEYED)
+    store = SessionStore(home / 'sessions', GatewayConfig())
+    first = await initialize_session_authority(_runner(store), profile_id=str(home), instance_id='first')
+    owner = AuthorityConnection(first, object(), {'user_id': 'human'})
+    sid = (await _call(owner, 'session.create', request_id='keyed', source='cli', cwd=str(tmp_path)))['session_id']
+    assert recover_config_secrets(first, _policy(first, sid))[('model', 'api_key')] == 'sk-old'
+    await owner.close()
+
+    (home / 'config.yaml').write_text(KEYED.replace('sk-old', 'sk-new').replace('rk-old', 'rk-new'))
+    cold = await initialize_session_authority(_runner(store), profile_id=str(home), instance_id='restarted')
+    viewer = AuthorityConnection(cold, object(), {'user_id': 'human'})
+    try:
+        # Frozen, the session's own route credential no longer matches config.yaml: refused.
+        with pytest.raises(AuthorityRefusal):
+            recover_config_secrets(cold, _policy(cold, sid))
+        await _call(viewer, 'session.resume', session_id=sid)
+        policy = _policy(cold, sid)
+        secrets = recover_config_secrets(cold, policy)
+        assert secrets[('model', 'api_key')] == 'sk-new'
+        assert secrets[('custom_providers', 0, 'api_key')] == 'rk-new'
+        assert policy.model == 'm1'
+    finally:
+        await viewer.close()
+        store.close_all_db_handles()

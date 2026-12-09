@@ -41,12 +41,48 @@ def refreshed_policy(policy, live, terminal, *, picked=(), mcp_only=False):
         terminal = _terminal(policy, terminal, picked)
         _extract_config_secrets(terminal, secrets, (None,))
         replaced.add(None)
+        _route_credentials(policy, config, live, secrets, replaced)
     toolsets = _mcp_servers(policy, config, live, toolsets, secrets, replaced)
     if (config == old and toolsets == policy.toolsets and terminal == json.loads(policy.terminal_json)
             and not secrets_moved(policy.config_secret_ref, secrets, replaced)):
         return policy, {}, set()
     policy = replace(policy, toolsets=toolsets, config_json=json.dumps(config), terminal_json=json.dumps(terminal))
     return policy, secrets, replaced
+
+
+# Where a route's endpoint definitions, keys and fallback chain live. A frozen session re-reads them on resume
+# while its route choice (``model:``) stays: a key rotated, an endpoint re-pointed or a fallback added in the
+# profile reaches the chat the user reopens. Frozen, the recovered secret no longer matched config.yaml and every
+# turn was refused (``launch_credentials_unavailable``) or kept the dead key, until the user started a new chat.
+ROUTE_CREDENTIAL_SECTIONS = ('providers', 'custom_providers', 'fallback_providers', 'fallback_model')
+
+
+def _route_credentials(policy, config, live, secrets, replaced):
+    """Follow *live*'s credential sections into *config*, private values split off into *secrets*, and the
+    ``model:`` block's own key when the profile still targets the session's route. A following session
+    already reads them live; a launch that named its own ``api_key`` or ``base_url`` keeps what it named."""
+    from gateway.session_policy import _extract_config_secrets, model_route
+    if policy.follows_profile or {'api_key', 'base_url'} & set(json.loads(policy.request_json)):
+        return
+    for key in ROUTE_CREDENTIAL_SECTIONS:
+        if key in live:
+            config[key] = json.loads(json.dumps(live[key]))
+            _extract_config_secrets(config[key], secrets, (key,))
+        else:
+            config.pop(key, None)
+        replaced.add(key)
+    frozen, current = config.get('model'), live.get('model')
+    if not (isinstance(frozen, dict) and isinstance(current, dict) and model_route(frozen) == model_route(current)):
+        return
+    fresh = {}
+    _extract_config_secrets(json.loads(json.dumps(current)), fresh, ('model',))
+    for path in fresh:
+        target = frozen
+        for part in path[1:-1]:
+            target = target.setdefault(part, {}) if isinstance(target, dict) else target[part]
+        target[path[-1]] = None
+    secrets.update(fresh)
+    replaced.add('model')
 
 
 def _settings(policy, config, live, picked):

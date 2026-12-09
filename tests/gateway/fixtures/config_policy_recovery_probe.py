@@ -62,13 +62,7 @@ def probe(tmp_path):
                 assert loop.time() < deadline, ('admission never settled', receipt)
                 await asyncio.sleep(.03)
             events = await rpc(ws, 'session.events.since', session_id=sid, last_sequence=0, replay_epoch=epoch)
-            if phase == 'denied' and side == 'left':
-                # The refused turn names the credential its own route lost, never the model.
-                failure = json.dumps(events) + (home / 'restart.log').read_text()
-                assert 'launch_credentials_unavailable' in failure, failure
-                assert 'launch_credentials_unavailable (providers.left.api_key' in json.dumps(events), events
-            else:
-                assert 'LAUNCH_POLICY_OK' in json.dumps(events), events
+            assert 'LAUNCH_POLICY_OK' in json.dumps(events), events
             assert not any(k in json.dumps([created, resumed, events]) for k in keys.values())
 
     async def pair(desc, phase):
@@ -79,29 +73,28 @@ def probe(tmp_path):
             asyncio.run(pair(desc, 'first'))
             snapshots = policies()
             assert config.read_bytes() == before
-        # Current routing changes must not retarget either frozen key.
+        # A re-pointed endpoint reaches the reopened sessions with its own key (fork: old chats stay usable).
         for entry in cfg['providers'].values():
-            entry['base_url'] = origin + '/wrong/v1'
+            entry['base_url'] = origin + '/moved/v1'
         config.write_text(json.dumps(cfg))
         with daemon(root, home, env, barrier=False) as (proc, desc):
             pids.append(proc.pid)
             asyncio.run(pair(desc, 'restart'))
-            assert policies() == snapshots
+            assert policies() != snapshots
         assert len(peer.requests) == 4, peer.requests
         for side, key in keys.items():
             requests = [r for r in peer.requests if r['body']['model'] == 'gpt-5-' + side]
-            assert len(requests) == 2
-            assert all(r['auth'] == 'Bearer ' + key and r['path'] == '/' + side + '/v1/chat/completions' for r in requests), requests
-        # Rotating one provider's key refuses only the session routed through it, by name (CFG-1):
-        # the other session's route does not need that secret and keeps its own frozen key.
-        cfg['providers']['left']['api_key'] = 'changed-wrong-credential'
+            assert [r['path'] for r in requests] == ['/' + side + '/v1/chat/completions', '/moved/v1/chat/completions']
+            assert all(r['auth'] == 'Bearer ' + key for r in requests), requests
+        # Rotating one provider's key reaches only the session routed through it; the other keeps its own.
+        cfg['providers']['left']['api_key'] = 'rotated-left-credential'
         config.write_text(json.dumps(cfg))
         with daemon(root, home, env, barrier=False) as (proc, desc):
             pids.append(proc.pid)
-            asyncio.run(pair(desc, 'denied'))
-            assert policies() == snapshots
-        assert len(peer.requests) == 5, peer.requests
-        assert peer.requests[-1]['auth'] == 'Bearer ' + keys['right'], peer.requests[-1]
+            asyncio.run(pair(desc, 'rotated'))
+        assert len(peer.requests) == 6, peer.requests
+        auth = {r['body']['model']: r['auth'] for r in peer.requests[-2:]}
+        assert auth == {'gpt-5-left': 'Bearer rotated-left-credential', 'gpt-5-right': 'Bearer ' + keys['right']}, auth
         # backups/config/ holds byte-exact copies of config.yaml itself (last-known-good recovery,
         # #109463); the invariant here is that the DAEMON never persists credentials elsewhere.
         backups = home / 'backups' / 'config'
@@ -110,7 +103,7 @@ def probe(tmp_path):
                  and any(k.encode() in p.read_bytes() for k in keys.values())]
         assert not leaks, leaks
         return {'pids': pids, 'requests': 4, 'concurrent_inline_keys': True, 'restart_actual_inference': True,
-                'frozen_endpoint_key': True, 'creation_retry_identity': True, 'changed_key_refused': True,
+                'followed_endpoint_key': True, 'creation_retry_identity': True, 'rotated_key_followed': True,
                 'durable_policy_redacted': True, 'original_config_unchanged_by_daemon': True}
     finally:
         peer.shutdown()
