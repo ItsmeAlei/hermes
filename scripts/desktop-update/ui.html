@@ -21,6 +21,9 @@
     (windows.ps1 weights its stages; see Set-UiStageBand). Servers without it
     keep the loader-only layout. The page never estimates on its own, and
     never moves the bar backwards. Green is the desktop's --ui-green.
+  - Time left: a third line from the orchestrator's `remaining_seconds`
+    (windows.ps1 projects it from recent runs in the hand-off log). Omitted
+    when the server sends none.
   - Appearance follows the OS. Dark seeds are the installer's neutral
     charcoal (#232323 base, foreground #d6d6d6) — never brand blue.
 -->
@@ -255,6 +258,14 @@
   const elapsedText = s =>
     s < 60 ? `${s}s elapsed` : `${Math.floor(s / 60)}m ${s % 60}s elapsed`
 
+  /* Same wording as windows.ps1 Get-UiRemainingText (the WinForms card). */
+  function remainingText(r) {
+    if (r <= 5) return 'Almost done'
+    if (r < 60) return `About ${Math.ceil(r / 5) * 5}s left`
+    if (r < 90) return 'About 1 min left'
+    return `About ${Math.round(r / 60)} min left`
+  }
+
   function showPercent(value) {
     const next = Math.max(shownPercent ?? 0, Math.min(100, Math.floor(value)))
     shownPercent = next
@@ -277,9 +288,11 @@
     if (state.status === 'running') {
       const stage = state.message || defaultLine
       const elapsed = Number(state.elapsed_seconds)
-      lineEl.textContent = Number.isFinite(elapsed) && elapsed >= 0
-        ? `${stage}\n${elapsedText(Math.floor(elapsed))}`
-        : stage
+      const remaining = state.remaining_seconds == null ? NaN : Number(state.remaining_seconds)
+      const lines = [stage]
+      if (Number.isFinite(elapsed) && elapsed >= 0) lines.push(elapsedText(Math.floor(elapsed)))
+      if (Number.isFinite(remaining) && remaining >= 0) lines.push(remainingText(remaining))
+      lineEl.textContent = lines.join('\n')
     } else if (state.status === 'done') {
       if (shownPercent !== null) showPercent(100)
       settle('done')

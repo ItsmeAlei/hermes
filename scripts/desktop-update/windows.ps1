@@ -284,6 +284,7 @@ $script:UiState = [hashtable]::Synchronized(@{
     status     = "running"      # running | done | manual | error
     message    = $script:UiStage
     percent    = 0              # whole-update completion, 0-100, never decreases
+    remaining  = $null          # projected seconds left; $null until there is a basis
     clock      = $script:UiStopwatch
     receipt    = $null
     acknowledged_receipt = $null
@@ -387,6 +388,7 @@ function Start-UiServer([string]$HtmlPath) {
                             status          = $State.status
                             message         = $State.message
                             percent         = $State.percent
+                            remaining_seconds = $State.remaining
                             elapsed_seconds = $elapsed
                             receipt         = $State.receipt
                         } | ConvertTo-Json -Compress
@@ -522,8 +524,20 @@ function Get-UiElapsedText {
     return "${minutes}m ${seconds}s elapsed"
 }
 
+function Get-UiRemainingText {
+    $r = $script:UiState.remaining
+    if ($null -eq $r) { return $null }
+    if ($r -le 5) { return "Almost done" }
+    if ($r -lt 60) { return "About $([int]([Math]::Ceiling($r / 5) * 5))s left" }
+    if ($r -lt 90) { return "About 1 min left" }
+    return "About $([int][Math]::Round($r / 60)) min left"
+}
+
 function Get-UiProgressLine {
-    return "$script:UiStage`r`n$(Get-UiElapsedText)"
+    $line = "$script:UiStage`r`n$(Get-UiElapsedText)"
+    $left = Get-UiRemainingText
+    if ($left) { $line += "`r`n$left" }
+    return $line
 }
 
 # ── Weighted completion ────────────────────────────────────────────────────
@@ -558,10 +572,82 @@ $script:UiStageBands = @{
     "Opening Hermes"                    = @(98, 99, 5)
 }
 $script:UiBand = $script:UiStageBands["Hermes will open once done."]
+$script:UiHistory = $null
+$script:UiHistoryLoaded = $false
+$script:UiEtaAt = 0.0
+$script:UiEtaExact = $null
+
+function Read-UpdateStageHistory {
+    # The hand-off log already timestamps every relayed stage. The last three
+    # successful runs give each stage's duration on THIS machine, which beats
+    # any fixed weight (a reused desktop build takes seconds, a rebuilt one
+    # minutes). A run spans "running: python ... update" to
+    # "hermes update exit code: 0"; each stage lasts until the next one.
+    $runs = New-Object System.Collections.ArrayList
+    try { $lines = Get-Content -LiteralPath $LogPath -Tail 5000 -ErrorAction Stop } catch { return $null }
+    $current = $null
+    foreach ($line in $lines) {
+        if ($line -notmatch '^(\S+) (.*)$') { continue }
+        $msg = $Matches[2]
+        try { $ts = [DateTimeOffset]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) } catch { continue }
+        if ($msg -match '^running: python .* update( |$)') { $current = New-Object System.Collections.ArrayList; continue }
+        if ($null -eq $current) { continue }
+        if ($msg -match '^stage: (.+)$') { [void]$current.Add(@($Matches[1], $ts)); continue }
+        if ($msg -match '^hermes update exit code: (-?\d+)$') {
+            if ($Matches[1] -eq '0' -and $current.Count -gt 0) {
+                $durations = @{}
+                for ($i = 0; $i -lt $current.Count; $i++) {
+                    $endTs = if ($i + 1 -lt $current.Count) { $current[$i + 1][1] } else { $ts }
+                    $name = $current[$i][0]
+                    $durations[$name] = [double]$durations[$name] + [Math]::Max(0.0, ($endTs - $current[$i][1]).TotalSeconds)
+                }
+                [void]$runs.Add($durations)
+            }
+            $current = $null
+        }
+    }
+    $recent = @($runs | Select-Object -Last 3)
+    if ($recent.Count -eq 0) { return $null }
+    # Mean: a stage a run skipped counts as 0s there (what to expect of a
+    # stage still ahead). MeanPresent: only runs that had it (what to expect
+    # of a stage already running).
+    $mean = @{}
+    $meanPresent = @{}
+    foreach ($name in @($recent | ForEach-Object { $_.Keys } | Sort-Object -Unique)) {
+        $had = @($recent | Where-Object { $_.ContainsKey($name) } | ForEach-Object { $_[$name] })
+        $sum = ($had | Measure-Object -Sum).Sum
+        $mean[$name] = $sum / $recent.Count
+        $meanPresent[$name] = $sum / $had.Count
+    }
+    return @{ Mean = $mean; MeanPresent = $meanPresent }
+}
+
+function Get-UiRawRemaining([double]$Elapsed) {
+    if (-not $script:UiHistory) {
+        # No history: extrapolate the weighted bar's pace once it has one.
+        if ($Elapsed -lt 15 -or $script:UiPercentExact -lt 5) { return $null }
+        return $Elapsed * (100 - $script:UiPercentExact) / $script:UiPercentExact
+    }
+    $band = $script:UiStageBands[$script:UiStage]
+    # An unknown stage ("Retrying update") may redo everything: all known stages are still ahead.
+    $currentStart = if ($band) { $band[0] } else { -1 }
+    $inStage = [Math]::Max(0.0, $Elapsed - $script:UiBandStartedAt)
+    $expected = if ($script:UiHistory.MeanPresent.ContainsKey($script:UiStage)) { $script:UiHistory.MeanPresent[$script:UiStage] } elseif ($band) { $band[2] } else { 0.0 }
+    $remaining = [Math]::Max(0.0, $expected - $inStage)
+    foreach ($name in $script:UiHistory.Mean.Keys) {
+        $later = $script:UiStageBands[$name]
+        if ($later -and $later[0] -gt $currentStart -and $name -ne $script:UiStage) { $remaining += $script:UiHistory.Mean[$name] }
+    }
+    return $remaining
+}
 $script:UiBandStartedAt = 0.0
 $script:UiPercentExact = 0.0
 
 function Set-UiStageBand([string]$Message) {
+    if (-not $script:UiHistoryLoaded) {
+        $script:UiHistoryLoaded = $true
+        try { $script:UiHistory = Read-UpdateStageHistory } catch { $script:UiHistory = $null }
+    }
     $floor = $script:UiPercentExact
     $band = $script:UiStageBands[$Message]
     if ($band) {
@@ -586,9 +672,28 @@ function Update-UiPercent {
     $start, $end, $typical = $script:UiBand
     $t = [Math]::Max(0.0, $script:UiStopwatch.Elapsed.TotalSeconds - $script:UiBandStartedAt)
     $exact = $start + ($end - $start) * (1 - [Math]::Exp(-$t / $typical))
+    $now = $script:UiStopwatch.Elapsed.TotalSeconds
+    $raw = Get-UiRawRemaining $now
+    # With history the bar is time-based, so it and the time left agree.
+    if ($script:UiHistory -and $null -ne $raw -and ($now + $raw) -gt 0) { $exact = 100 * $now / ($now + $raw) }
     if ($exact -gt $script:UiPercentExact) { $script:UiPercentExact = [Math]::Min(99.0, $exact) }
     $percent = [int][Math]::Floor($script:UiPercentExact)
     $script:UiState.percent = $percent
+    # Time left only counts down: at least as fast as the clock, at most
+    # twice as fast when a stage beat its estimate, never back up. A run past
+    # its estimate reaches 0 and reads "Almost done".
+    if ($null -ne $raw) {
+        $shown = $script:UiEtaExact
+        if ($null -eq $shown) {
+            $shown = $raw
+        } else {
+            $dt = [Math]::Max(0.0, $now - $script:UiEtaAt)
+            $shown = [Math]::Min([double]$shown - $dt, [Math]::Max($raw, [double]$shown - 2 * $dt))
+        }
+        $script:UiEtaExact = [Math]::Max(0.0, $shown)
+        $script:UiState.remaining = [int][Math]::Round($script:UiEtaExact)
+        $script:UiEtaAt = $now
+    }
     if ($script:Ui -and $script:Ui.Fill) {
         try {
             $script:Ui.Fill.Width = [int][Math]::Round($script:Ui.Bar.ClientSize.Width * $percent / 100)
