@@ -1387,15 +1387,50 @@
   opacity: 0.55;
 }
 
-/* The open session's ring orbits only while Hermes works there; idle, it holds
-   a still, even glow (`arc-still`, the same ring reduced motion falls back to). */
+/* The open session's ring: a rotating glow. A conic sweep spins around the
+   row's centre, like a light circling a button's border; the shared ring mask
+   clips it to the outline. The spin is a transform on an oversized square
+   layer (compositor-only, see the arc-border note), never an animated angle
+   property. It always turns; it speeds up while Hermes works there and slows
+   to a calm turn when idle (`arc-idle`). */
+@keyframes arc-current-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0turn);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(1turn);
+  }
+}
+
 .arc-border.arc-current,
 :root.dark .arc-border.arc-current {
-  --arc-width: 0.09375rem;
-  --arc-duration: 3.6s;
+  --arc-width: 0.125rem;
+  --arc-duration: 1.8s;
   /* The app's success green (the same token as finished/unread dots), so the
      open session's ring and its status dot read as one colour. */
   --arc-c1: var(--portal-status-online, var(--ui-green));
+}
+
+.arc-border.arc-current::before {
+  top: 50%;
+  left: 50%;
+  /* A square wider than the row's diagonal, so the ring stays covered at every
+     angle (a sidebar row is far wider than tall). */
+  width: 150%;
+  height: auto;
+  aspect-ratio: 1;
+  background: conic-gradient(
+    color-mix(in srgb, var(--arc-c1) 18%, transparent) 0turn,
+    var(--arc-c1) 0.1turn,
+    var(--arc-c1) 0.15turn,
+    color-mix(in srgb, var(--arc-c1) 18%, transparent) 0.25turn
+  );
+  transform: translate(-50%, -50%);
+  animation: arc-current-spin var(--arc-duration) linear infinite;
+}
+
+.arc-border.arc-current.arc-idle {
+  --arc-duration: 4s;
 }
 
 /* The open session's status dot wears the same green as its ring. Amber
@@ -1408,11 +1443,6 @@
 [data-current-session]
   [data-session-dot]:is([data-dot-state='working'], [data-dot-state='unread'], [data-dot-state='idle']) {
   background-color: var(--portal-status-online, var(--ui-green)) !important;
-}
-
-.arc-border.arc-current.arc-still::before {
-  animation: none;
-  background: color-mix(in srgb, var(--arc-c1) 55%, transparent);
 }
 
 /* HUD composer — same travelling arc as a working sidebar row, 2px and pill-
@@ -1433,6 +1463,7 @@
 
   /* No orbit: the current row keeps a still, even glow on its outline instead. */
   .arc-border.arc-current::before {
+    animation: none;
     background: color-mix(in srgb, var(--arc-c1) 55%, transparent);
   }
 }

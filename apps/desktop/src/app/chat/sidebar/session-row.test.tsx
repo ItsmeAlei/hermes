@@ -197,19 +197,19 @@ describe('SidebarSessionRow current session', () => {
     expect(row?.querySelector('.arc-border.arc-current')?.getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('holds the light still while the open session is idle', () => {
+  it('slows the glow while the open session is idle', () => {
     const { container } = renderRow(makeSession({ title: 'Idle' }), { isSelected: true })
 
-    expect(container.querySelector('.arc-current')?.classList.contains('arc-still')).toBe(true)
+    expect(container.querySelector('.arc-current')?.classList.contains('arc-idle')).toBe(true)
   })
 
-  it('orbits the light only while Hermes is working in the open session', () => {
+  it('speeds the glow up while Hermes is working in the open session', () => {
     publishSessionState('rt1', { ...createClientSessionState('s1'), busy: true })
 
     const { container } = renderRow(makeSession({ title: 'Working' }), { isSelected: true })
 
     expect(container.querySelector('[data-session-row]')?.getAttribute('data-working')).toBe('true')
-    expect(container.querySelector('.arc-current')?.classList.contains('arc-still')).toBe(false)
+    expect(container.querySelector('.arc-current')?.classList.contains('arc-idle')).toBe(false)
   })
 
   it('leaves other sessions unmarked, so the sidebar can dim them', () => {
