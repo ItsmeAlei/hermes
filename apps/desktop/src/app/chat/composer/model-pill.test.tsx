@@ -236,7 +236,7 @@ describe('ModelPill provider fallback', () => {
     expect(pill.getAttribute('aria-label')).not.toMatch(/deepseek/)
   })
 
-  it('tints only the selected model name: green when live, red when offline or on a fallback', () => {
+  it('tints only the selected model name: green when live (a serving fallback included), red when offline', () => {
     setGatewayState('open')
     const { unmount } = renderPill(fallbackView(null))
     const name = () => screen.getByTestId('model-pill-name')
@@ -246,13 +246,14 @@ describe('ModelPill provider fallback', () => {
     unmount()
 
     renderPill(fallbackView({ model: 'deepseek-v4-flash', provider: 'deepseek' }))
-    expect(name().dataset.health).toBe('offline')
-    expect(name().className).toContain('text-(--ui-red)')
+    expect(name().dataset.health).toBe('live')
+    expect(name().className).toContain('text-(--ui-green)')
     cleanup()
 
     act(() => setGatewayState('closed'))
     renderPill(fallbackView(null))
     expect(name().dataset.health).toBe('offline')
+    expect(name().className).toContain('text-(--ui-red)')
     cleanup()
 
     act(() => setGatewayState('connecting'))

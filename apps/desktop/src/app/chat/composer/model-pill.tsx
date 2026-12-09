@@ -38,25 +38,17 @@ const UNKNOWN_TIER = atom('')
 const NO_FALLBACK = atom<FallbackRoute | null>(null)
 
 /** Live (green) / offline (red) tint for the selected model's NAME only — the menu rows stay plain.
- *  Offline: the gateway socket is down (or retrying), or a provider fallback is answering because the
- *  pick could not respond. Live: the socket is open and the pick itself is serving. Neither while the
- *  gateway is still coming up, so a cold start doesn't flash red. No polling: both signals are pushed. */
+ *  The pill names the model actually answering (a provider fallback included), so a fallback that is
+ *  serving reads live. Offline: the gateway socket is down or retrying. Neither while the gateway is
+ *  still coming up, so a cold start doesn't flash red. No polling: the socket state is pushed. */
 export type ModelPillHealth = 'live' | 'offline' | null
 
-export function modelPillHealth(
-  gatewayState: string,
-  retrying: boolean,
-  fallback: FallbackRoute | null
-): ModelPillHealth {
+export function modelPillHealth(gatewayState: string, retrying: boolean): ModelPillHealth {
   if (retrying || gatewayState === 'closed' || gatewayState === 'error') {
     return 'offline'
   }
 
-  if (gatewayState !== 'open') {
-    return null
-  }
-
-  return fallback ? 'offline' : 'live'
+  return gatewayState === 'open' ? 'live' : null
 }
 
 const HEALTH_TEXT: Record<'live' | 'offline', string> = {
@@ -109,7 +101,7 @@ export function ModelPill({
   const runtimeId = useStore(view.$runtimeId)
   const gatewayState = useStore($gatewayState)
   const gatewayRetrying = useStore($gatewayRetrying)
-  const health = modelPillHealth(gatewayState, gatewayRetrying, fallbackRoute)
+  const health = modelPillHealth(gatewayState, gatewayRetrying)
   const [open, setOpen] = useState(false)
   const restoreSelection = useRef<(() => void) | null>(null)
   const scope = useComposerScope()
