@@ -474,6 +474,10 @@ def _stale_live_cache(cache: Path) -> Optional[dict[str, Any]]:
     (a 90-day-old cache outranked a freshly updated in-tree pin), so the entries are dropped and the
     caller falls back to in-tree; the removals are kept. A file holding any JSON value other than an
     object (only an object is ever written) counts as no cached copy."""
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return None  # a copy fetched from the official site before the pin no longer counts
     try:
         if not cache.is_file():
             return None
@@ -541,6 +545,10 @@ def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
     :data:`LIVE_CATALOG_FAILURE_TTL_SECONDS` so a dead host costs one timeout per TTL window, not one
     per call (``force`` bypasses both caches)."""
     global _live_fetch_failed_until
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return None  # updates.source: fork -- the in-tree catalog of this checkout is the only source
     cache = _live_cache_path()
     try:
         if not force and cache.is_file() and time.time() - cache.stat().st_mtime < LIVE_CATALOG_TTL_SECONDS:
@@ -672,7 +680,13 @@ def entries_from_live_payload(data: Any) -> Optional[list[PluginCatalogEntry]]:
 
 def live_cache_signature(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[str]:
     """Fast freshness + file-stat signature of ``cache/plugin-catalog.json`` when present and younger than
-    *max_age* (the TTL; :data:`LIVE_CATALOG_MAX_STALE_SECONDS` for a caller that serves a stale copy)."""
+    *max_age* (the TTL; :data:`LIVE_CATALOG_MAX_STALE_SECONDS` for a caller that serves a stale copy).
+    Under ``updates.source: fork`` the in-tree catalog never expires, so the signature is constant (the
+    install identity beside it moves with the checkout)."""
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return "fork"
     cache = _live_cache_path()
     try:
         st = cache.stat()
@@ -686,7 +700,12 @@ def live_cache_signature(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[
 def load_catalog_cached(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[list[PluginCatalogEntry]]:
     """Merged catalog entries from the on-disk live cache when younger than *max_age* (default
     :data:`LIVE_CATALOG_TTL_SECONDS`), with ZERO network I/O. Returns ``None`` when the cache is missing,
-    older, or unreadable."""
+    older, or unreadable. Under ``updates.source: fork`` no live catalog is read: the in-tree catalog is
+    the answer."""
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return load_catalog()
     cache = _live_cache_path()
     try:
         if time.time() - cache.stat().st_mtime >= max_age:

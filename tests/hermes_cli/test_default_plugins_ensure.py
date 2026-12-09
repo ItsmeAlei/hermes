@@ -393,6 +393,8 @@ def test_cli_subprocess_ensure_json_with_cached_catalog_and_fast_path(tmp_path):
         }),
         encoding="utf-8",
     )
+    # The child reads the live catalog cache above, which only the official update source honours.
+    (home / "config.yaml").write_text("updates:\n  source: official\n", encoding="utf-8")
     repo = Path(__file__).resolve().parents[2]
     env = {k: v for k, v in os.environ.items() if not k.startswith("HERMES_")}
     # The ensure must run (and settle), not skip under the suite's no-fetch rule.

@@ -247,12 +247,48 @@ def _in_process_catalog() -> dict[str, Any] | None:
     return None
 
 
+def _in_tree_manifest_path() -> Path:
+    from hermes_cli._startup_fast import project_root_str
+    return Path(project_root_str()) / "website" / "static" / "api" / "model-catalog.json"
+
+
+_in_tree_cache: tuple[str, float, dict[str, Any]] | None = None
+
+
+def _in_tree_catalog() -> dict[str, Any]:
+    """This checkout's own ``website/static/api/model-catalog.json`` (``{}`` when missing or invalid).
+
+    The manifest under ``updates.source: fork``: it moves only when the fork does, with no network."""
+    global _in_tree_cache
+    path = _in_tree_manifest_path()
+    try:
+        mtime = path.stat().st_mtime
+        if _in_tree_cache is not None and _in_tree_cache[:2] == (str(path), mtime):
+            return _in_tree_cache[2]
+        with open(path, encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.info("in-tree model catalog unreadable (%s): %s", path, exc)
+        return {}
+    if not _validate_manifest(data):
+        logger.info("in-tree model catalog at %s failed schema validation", path)
+        return {}
+    _in_tree_cache = (str(path), mtime, data)
+    return data
+
+
 def get_catalog(*, force_refresh: bool = False) -> dict[str, Any]:
     """Parsed model catalog manifest, or ``{}`` on failure — never raises, so the CLI works offline
-    (callers treat a missing provider/model as "use the in-repo fallback")."""
+    (callers treat a missing provider/model as "use the in-repo fallback"). Under
+    ``updates.source: fork`` with no ``model_catalog.url`` of the user's own, the manifest is this
+    checkout's in-tree copy and nothing is fetched."""
     cfg = _load_catalog_config()
     if not cfg["enabled"]:
         return {}
+    from hermes_cli.update_source import pinned_to_fork
+
+    if cfg["url"] == DEFAULT_CATALOG_URL and pinned_to_fork():
+        return _in_tree_catalog()
     ttl_seconds = max(0.0, cfg["ttl_hours"] * 3600.0)
     disk_data, disk_mtime = _read_disk_cache()
     now = time.time()

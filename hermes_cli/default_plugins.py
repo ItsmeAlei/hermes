@@ -60,7 +60,12 @@ def _is_remote_config_backend(home: Optional[Path] = None) -> bool:
 
 
 def _live_catalog_unreachable() -> bool:
-    """True when the live catalog fetch failed (empty/None OR fell back to an expired stale cache)."""
+    """True when the live catalog fetch failed (empty/None OR fell back to an expired stale cache).
+    Never under ``updates.source: fork``: no live catalog is read, so none is owed."""
+    from hermes_cli.update_source import pinned_to_fork
+
+    if pinned_to_fork():
+        return False
     from hermes_cli.plugin_catalog import fetch_live_catalog, live_fetch_recently_failed
     return not (fetch_live_catalog() or {}).get("entries") or live_fetch_recently_failed()
 
