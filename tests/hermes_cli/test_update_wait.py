@@ -467,6 +467,9 @@ def test_stop_gateways_cancels_pending_pause_and_raises_when_cancel_requested(
     )
     # Restore real _ask_to_drain so owned vs already_stopping is exercised directly (A6).
     monkeypatch.undo()
+    # undo() also dropped the autouse wait-for-idle default: restore it for this wait-path test.
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+    monkeypatch.setitem(DEFAULT_CONFIG["updates"], "pause_running_tasks", False)
     monkeypatch.setenv("HERMES_ACTION_ID", action_id)
     monkeypatch.setattr(update_cancel_gate, "get_hermes_home", lambda: tmp_path)
     monkeypatch.setattr(update_cancel_gate, "get_default_hermes_root", lambda home=None: tmp_path)
@@ -687,6 +690,9 @@ def test_update_cancel_gate_raises_distinct_error_on_io_failure_and_aborts_arm_c
 
     # A13: an empty/corrupt existing gate file raises CancelGateError instead of misreporting "cancelled".
     monkeypatch.undo()
+    # undo() also dropped the autouse wait-for-idle default: restore it for this wait-path test.
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+    monkeypatch.setitem(DEFAULT_CONFIG["updates"], "pause_running_tasks", False)
     monkeypatch.setenv("HERMES_ACTION_ID", action_id)
     monkeypatch.setattr(update_cancel_gate, "get_hermes_home", lambda: tmp_path)
     monkeypatch.setattr(update_cancel_gate, "get_default_hermes_root", lambda home=None: tmp_path)

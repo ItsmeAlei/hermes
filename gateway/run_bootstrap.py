@@ -360,7 +360,10 @@ async def _start_gateway_start_control_socket(runner):
 
         def _pause_for_update_handler(params: dict) -> dict:
             # ``{"force": true}`` (hermes update --force): stop live work now instead of waiting for idle.
-            force = params.get("force") is True
+            # ``{"resume_tasks": true}`` (updates.pause_running_tasks): pause live work now and resume it
+            # after the restart (gateway/update_task_resume.py). Implies force.
+            resume_tasks = params.get("resume_tasks") is True
+            force = params.get("force") is True or resume_tasks
             only_if_draining = params.get("only_if_draining") is True
             try:
                 from hermes_cli.gateway import _get_restart_drain_timeout
@@ -377,6 +380,12 @@ async def _start_gateway_start_control_socket(runner):
                         return
                     was_waiting = bool(getattr(runner, "_restart_requested", False))
                     from gateway.restart_when_idle import force_restart, request_service_restart
+                    if resume_tasks and getattr(runner, "_stop_task", None) is None:
+                        # Before the stop: the next boot must find it even if this process is killed.
+                        from gateway.run_auto_resume import _profile_homes
+                        from gateway.update_task_resume import write_records
+                        write_records(home for _name, home in _profile_homes(runner))
+                        runner._update_resume_tasks = True  # settlement records each interrupted turn
                     accepted = force_restart(runner) if force else request_service_restart(runner)
                     accepted_box.append(accepted)
                     accepted_box.append(runner._describe_active_work())
@@ -396,7 +405,7 @@ async def _start_gateway_start_control_socket(runner):
             return {
                 "pausing": accepted, "already_stopping": not accepted,
                 "adopted_existing": adopted,
-                "pid": os.getpid(), "drain_timeout": _drain, "force": force,
+                "pid": os.getpid(), "drain_timeout": _drain, "force": force, "resume_tasks": resume_tasks,
                 "waiting_on": accepted_box[1] if len(accepted_box) > 1 else []}
 
         def _cancel_update_pause_handler() -> dict:
@@ -407,7 +416,14 @@ async def _start_gateway_start_control_socket(runner):
             def _cancel() -> None:
                 try:
                     from gateway.restart_when_idle import cancel_update_pause
-                    outcome_box.append(cancel_update_pause(runner))
+                    outcome = cancel_update_pause(runner)
+                    if outcome.get("cancelled") and getattr(runner, "_update_resume_tasks", False):
+                        # The gateway keeps serving: nothing is paused, so nothing may resume later.
+                        from gateway.run_auto_resume import _profile_homes
+                        from gateway.update_task_resume import discard_records
+                        runner._update_resume_tasks = False
+                        discard_records(home for _name, home in _profile_homes(runner))
+                    outcome_box.append(outcome)
                 finally:
                     _done.set()
 

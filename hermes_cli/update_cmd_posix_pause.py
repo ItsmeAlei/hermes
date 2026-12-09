@@ -457,7 +457,8 @@ def _ask_to_drain(entry: dict) -> bool:
     if not entry.get("home"):
         return False
     try:
-        ack = pause_gateway_for_update(Path(entry["home"]))
+        from hermes_cli.update_source import pause_running_tasks
+        ack = pause_gateway_for_update(Path(entry["home"]), **({"resume_tasks": True} if pause_running_tasks() else {}))
     except Exception:  # health: allow BLE001 -- no answer is the pre-verb gateway: the fallback stop handles it
         return False
     if not isinstance(ack, dict):

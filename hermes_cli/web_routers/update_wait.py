@@ -483,6 +483,7 @@ def escalate_running_update_force(action_id: Optional[str] = None) -> bool:
     """
     from gateway.control_socket import pause_gateway_for_update
     from hermes_cli.update_cancel_gate import claim_force
+    from hermes_cli.update_source import pause_running_tasks
 
     with _ACTION_CONTROL_LOCK:
         targets = _verified_pause_targets(action_id)
@@ -496,7 +497,8 @@ def escalate_running_update_force(action_id: Optional[str] = None) -> bool:
         escalated = False
         for home in targets:
             with contextlib.suppress(Exception):
-                ack = pause_gateway_for_update(home, force=True, only_if_draining=True, timeout=5.0)
+                ack = pause_gateway_for_update(home, force=True, only_if_draining=True, timeout=5.0,
+                                              **({"resume_tasks": True} if pause_running_tasks() else {}))
                 if isinstance(ack, dict) and not ack.get("not_draining") and (ack.get("pausing") or ack.get("force")):
                     escalated = True
         return escalated

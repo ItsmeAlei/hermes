@@ -2296,6 +2296,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # model catalogs from this checkout instead of the official site. official = upstream
         # behaviour. Anything else reads as fork.
         "source": "fork",
+        # Pause running turns when an update restarts the gateway, then resume them automatically
+        # once it is back (gateway/update_task_resume.py). false = wait for running work to finish.
+        "pause_running_tasks": True,
         # Pre-update backup. quick = snapshot small critical state (pairing JSONs, cron jobs,
         # config.yaml, .env, auth.json, profile DBs) into <HERMES_HOME>/state-snapshots/, skipping
         # files >1 GiB; restore via ``/snapshot``. full = quick PLUS a ``hermes backup`` zip in

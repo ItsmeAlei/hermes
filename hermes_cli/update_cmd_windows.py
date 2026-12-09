@@ -908,7 +908,8 @@ def _request_socket_pauses(running_pids, profile_processes, service_gateway_pids
             # venv handles on the way out. No answer (older gateway, no socket) → the marker watcher /
             # force-kill fallback below behaves exactly as before this verb existed.
             from gateway.control_socket import pause_gateway_for_update
-            ack = pause_gateway_for_update(Path(proc.path))
+            from hermes_cli.update_source import pause_running_tasks
+            ack = pause_gateway_for_update(Path(proc.path), **({"resume_tasks": True} if pause_running_tasks() else {}))
             if ack and (ack.get("pausing") or ack.get("already_stopping")):
                 socket_acks.append(ack)
                 if not requested and on_request is not None:

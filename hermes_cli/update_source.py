@@ -61,3 +61,28 @@ def _shipped_default() -> str:
 def pinned_to_fork(config: dict | None = None) -> bool:
     """True when nothing may be pulled from NousResearch or its servers."""
     return update_source(config) == SOURCE_FORK
+
+
+def pause_running_tasks(config: dict | None = None) -> bool:
+    """``updates.pause_running_tasks``: pause live turns for an update and resume them afterwards
+    (default on). A broken config keeps the default."""
+    if config is None:
+        try:
+            from hermes_cli.config import load_config
+
+            config = load_config() or {}
+        except Exception as exc:
+            logger.debug("updates.pause_running_tasks: config unreadable, using the default: %s", exc)
+            config = {}
+    section = config.get("updates") if isinstance(config, dict) else None
+    value = section.get("pause_running_tasks") if isinstance(section, dict) else None
+    if value is None:  # a partial config takes the shipped default
+        try:
+            from hermes_cli.config_defaults import DEFAULT_CONFIG
+
+            value = DEFAULT_CONFIG["updates"].get("pause_running_tasks", True)
+        except Exception:
+            value = True
+    from utils import is_truthy_value
+
+    return is_truthy_value(value, default=True)

@@ -627,7 +627,8 @@ def identify_gateway(home: Path, *, timeout: float = _DEFAULT_CLIENT_TIMEOUT) ->
 
 def pause_gateway_for_update(home: Path, *, timeout: float = _DEFAULT_CLIENT_TIMEOUT,
                              force: bool = False,
-                             only_if_draining: bool = False) -> Optional[dict[str, Any]]:
+                             only_if_draining: bool = False,
+                             resume_tasks: bool = False) -> Optional[dict[str, Any]]:
     """Ask the gateway serving ``home`` to restart for an update. Returns the ACK ``{"pausing",
     "already_stopping", "pid", "drain_timeout", "force", "waiting_on"}`` or None when no gateway
     answers (old gateway without the verb, no/dead socket) — the caller then uses the legacy
@@ -635,6 +636,9 @@ def pause_gateway_for_update(home: Path, *, timeout: float = _DEFAULT_CLIENT_TIM
 
     Default: restart when idle (the gateway keeps serving and never interrupts live work). ``force``
     stops live work now; a gateway that predates it answers without ``"force": true``.
+    ``resume_tasks`` also stops live work now, after recording it so the restarted gateway re-queues
+    each interrupted turn (``gateway/update_task_resume.py``). Send it WITHOUT ``force``: a gateway
+    that predates it ignores it and keeps the restart-when-idle wait, instead of losing the turns.
     Step 2 of the socket migration (#92091).
     """
     params: dict[str, Any] = {}
@@ -642,6 +646,8 @@ def pause_gateway_for_update(home: Path, *, timeout: float = _DEFAULT_CLIENT_TIM
         params["force"] = True
     if only_if_draining:
         params["only_if_draining"] = True
+    if resume_tasks:
+        params["resume_tasks"] = True
     return query_gateway_control(home, "pause-for-update", params=params or None,
                                  timeout=timeout)
 

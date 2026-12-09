@@ -1863,6 +1863,13 @@ async def initialize_session_authority(runner, *, profile_id, instance_id, persi
     # A lost automation turn has nobody to resolve it: it settles interrupted before any FIFO runs.
     from gateway.session_unattended_unknown import settle_recovered_unattended
     await asyncio.to_thread(settle_recovered_unattended, persistence, epoch)
+    # An update paused this owner's live turns on purpose: re-queue each person's as a continuation.
+    from gateway.update_task_resume import resume_paused_turns
+    try:
+        await asyncio.to_thread(resume_paused_turns, persistence, epoch)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('Re-queueing turns paused for the update failed')
     await asyncio.to_thread(backfill_legacy_session_owners, persistence)
     await asyncio.to_thread(backfill_compression_created_sources, persistence)
     from gateway.session_local_recovery import release_handed_off_receipts

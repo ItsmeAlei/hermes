@@ -575,6 +575,19 @@ def _official_update_source(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _wait_for_idle_updates(request, monkeypatch):
+    """Keep the upstream restart-when-idle update pause in tests (``updates.pause_running_tasks``
+    off). Tests of the pause-and-resume default opt in with ``@pytest.mark.pause_running_tasks``."""
+    if request.node.get_closest_marker("pause_running_tasks"):
+        return
+    try:
+        from hermes_cli.config_defaults import DEFAULT_CONFIG
+    except Exception:
+        return
+    monkeypatch.setitem(DEFAULT_CONFIG["updates"], "pause_running_tasks", False)
+
+
+@pytest.fixture(autouse=True)
 def _close_leaked_session_dbs():
     """Close every store holder a test constructed but forgot to close.
 
@@ -1359,6 +1372,11 @@ def pytest_configure(config):
         f"{_GATEWAY_LOOKALIKE_MARK}: the test spawns and reaps its own stub "
         "child whose argv matches the gateway runtime matcher; only the "
         "real-gateway spawn check is lifted, os.kill stays guarded.",
+    )
+    config.addinivalue_line(
+        "markers",
+        "pause_running_tasks: keep the shipped `updates.pause_running_tasks: true` default (autouse "
+        "fixture `_wait_for_idle_updates` turns it off for other tests)",
     )
     config.addinivalue_line(
         "markers",

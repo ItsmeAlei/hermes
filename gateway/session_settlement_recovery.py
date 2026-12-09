@@ -103,7 +103,23 @@ def completion_payload(row, settled, response, captured):
     return complete
 
 
-def _publish_completion(authority, live, ref, row, settled, response, captured, unsaved=None):
+def _note_update_pause(authority, row, outcome, captured) -> bool:
+    """True when this person's turn was interrupted by a ``resume_tasks`` update stop and is now
+    recorded for the restarted gateway to resume (gateway/update_task_resume.py)."""
+    if outcome != 'interrupted' or not getattr(getattr(authority, 'runner', None), '_update_resume_tasks', False):
+        return False
+    from gateway.run import _INTERRUPT_REASON_GATEWAY_RESTART
+    if ((captured or {}).get('result') or {}).get('interrupt_message') != _INTERRUPT_REASON_GATEWAY_RESTART:
+        return False
+    try:
+        from gateway.update_task_resume import note_interrupted
+        return note_interrupted(authority_persistence(authority).scope.profile_dir, row)
+    except Exception:
+        logger.exception('Recording paused turn %s for the update failed', row['admission_id'])
+        return False
+
+
+def _publish_completion(authority, live, ref, row, settled, response, captured, unsaved=None, update_paused=False):
     """Thread-safe half of terminal publication; the caller holds the stream lock. No SQLite write
     happens here: loop-side readers wait on this lock, so it never spans storage I/O. ``unsaved`` is
     the notice of a reply the full disk would not let settlement store (``_settle_when_space_returns``)."""
@@ -115,6 +131,9 @@ def _publish_completion(authority, live, ref, row, settled, response, captured, 
     if unsaved:
         complete.update(warning=unsaved, failure_reason='disk_full')
     notice = owner_stop_notice(captured, settled['outcome'], row)
+    if update_paused and notice:
+        from gateway.update_task_resume import UPDATE_PAUSE_NOTICE
+        notice = UPDATE_PAUSE_NOTICE
     if notice and not complete.get('warning'):
         # ``warning`` is the slot every surface already renders on message.complete (Ink activity
         # line, Desktop toast), so a turn the owner's stop cut short says why (#134889 F1).
@@ -193,11 +212,13 @@ def commit_and_publish(authority, live, ref, row, response, outcome, captured, s
         settlement['settled'], settlement['response'] = finish_result(
             authority_persistence(authority), epoch=authority.epoch, row=row, response=response, outcome=outcome,
             result=captured, prepared=prepared, transfers=transfers)
+        update_paused = _note_update_pause(authority, row, outcome, captured)
         with live.event_stream.lock:
             live.settling.pop(admission_id, None)
             live.shown.pop(admission_id, None)  # the committed row answers its readers from here on
             if not settlement.get('shown'):  # a full disk already ended the turn for its viewers
-                _publish_completion(authority, live, ref, row, settlement['settled'], settlement['response'], captured)
+                _publish_completion(authority, live, ref, row, settlement['settled'], settlement['response'], captured,
+                                    update_paused=update_paused)
     finally:
         with live.event_stream.lock:
             live.settling.pop(admission_id, None)
