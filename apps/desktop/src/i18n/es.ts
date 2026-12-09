@@ -4192,6 +4192,8 @@ export const esOverrides = {
     overdueFor: d => `más de lo habitual · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'Esta sesión',
+    turnEta: (at, left) => `ETA ${at} · ${left}`,
+    turnOverdue: d => `Tarda más de lo habitual · ${d}`,
     roadblock: {
       approval: 'esperando aprobación',
       input: 'esperando tu respuesta',

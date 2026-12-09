@@ -3653,6 +3653,8 @@ export const zhOverrides = {
     overdueFor: d => `比平时更久 · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: '当前会话',
+    turnEta: (at, left) => `预计 ${at} 完成 · ${left}`,
+    turnOverdue: d => `比平时更久 · ${d}`,
     roadblock: {
       approval: '等待批准',
       input: '等待你的回答',

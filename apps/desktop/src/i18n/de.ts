@@ -4202,6 +4202,8 @@ export const deOverrides = {
     overdueFor: d => `länger als üblich · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'Diese Sitzung',
+    turnEta: (at, left) => `ETA ${at} · ${left}`,
+    turnOverdue: d => `Dauert länger als üblich · ${d}`,
     roadblock: {
       approval: 'wartet auf Freigabe',
       input: 'wartet auf deine Antwort',

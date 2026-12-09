@@ -2757,6 +2757,8 @@ export const jaOverrides = {
     overdueFor: d => `いつもより長い · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'このセッション',
+    turnEta: (at, left) => `完了予定 ${at} · ${left}`,
+    turnOverdue: d => `いつもより長い · ${d}`,
     roadblock: {
       approval: '承認待ち',
       input: '回答待ち',

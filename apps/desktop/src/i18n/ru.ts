@@ -2984,6 +2984,8 @@ export const ruOverrides = {
     overdueFor: d => `дольше обычного · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'Этот сеанс',
+    turnEta: (at, left) => `ETA ${at} · ${left}`,
+    turnOverdue: d => `Дольше обычного · ${d}`,
     roadblock: {
       approval: 'ждёт одобрения',
       input: 'ждёт вашего ответа',

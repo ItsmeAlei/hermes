@@ -237,6 +237,8 @@ export const zhHantChat = {
     overdueFor: d => `比平常更久 · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: '目前工作階段',
+    turnEta: (at, left) => `預計 ${at} 完成 · ${left}`,
+    turnOverdue: d => `比平常更久 · ${d}`,
     roadblock: {
       approval: '等待核准',
       input: '等待你的回答',

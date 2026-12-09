@@ -3774,6 +3774,8 @@ export const en: Translations = {
     overdueFor: d => `longer than usual · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'This session',
+    turnEta: (at, left) => `ETA ${at} · ${left}`,
+    turnOverdue: d => `Taking longer than usual · ${d}`,
     roadblock: {
       approval: 'waiting for approval',
       input: 'waiting for your answer',

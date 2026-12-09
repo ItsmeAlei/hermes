@@ -3219,6 +3219,9 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     sessionEta: (name: string, eta: string) => string
     /** Stands in for the name of a session that has no title yet. */
     sessionUntitled: string
+    /** The current turn's projected finish: clock time, then time left. */
+    turnEta: (at: string, left: string) => string
+    turnOverdue: (elapsed: string) => string
     /** Why the ETA is held back: the session is stuck on this. */
     roadblock: {
       approval: string

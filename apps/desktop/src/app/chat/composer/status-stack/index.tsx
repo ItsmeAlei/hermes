@@ -47,6 +47,7 @@ import { useSessionValue } from './session-control-utils'
 import { StatusItemRow } from './status-row'
 import { SeededSubagentSection } from './subagent-section'
 import { insertTasksLine, useSimpleTasks } from './tasks-running-line'
+import { TurnEtaLine, useTurnDurationRecorder } from './turn-eta'
 import { useBackgroundProcessSync } from './use-background-process-sync'
 import { useSubagentSnapshot } from './use-subagent-snapshot'
 
@@ -143,6 +144,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   const subagentSummary = useStoreSelector($sessionSubagentSummaryById, map => (durableId ? map[durableId] : undefined))
   const retainedTodos = useSessionSlice($retainedTodosBySession, sessionId)
   const busy = useStore(view.$busy)
+  const turnStartedAt = useStore(view.$turnStartedAt)
   const previews = useSessionSlice($previewStatusBySession, sessionId)
   const controlEntry = useSessionValue($sessionControlBySession, sessionId)
 
@@ -200,6 +202,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   useSubagentSnapshot(sessionId, tasks.pollSubagents)
 
   useBackgroundProcessSync(sessionId, hasRunningBackground, storedSessionId)
+  useTurnDurationRecorder(actionSessionId ?? sessionId)
 
   useEffect(() => {
     if (sessionId) {
@@ -265,6 +268,12 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
       key: 'session-control',
       node: <SessionControlSections entry={controlEntry} onSubmit={onSubmit} sessionId={sessionId} />
     })
+  }
+
+  // The current turn's projected finish, from the moment a prompt starts. Its
+  // own section so it can move anywhere in the stack without touching the rest.
+  if (busy && turnStartedAt !== null) {
+    sections.push({ key: 'turn-eta', node: <TurnEtaLine sessionId={actionSessionId ?? sessionId} /> })
   }
 
   for (const group of groups) {

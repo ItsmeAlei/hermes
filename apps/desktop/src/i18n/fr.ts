@@ -4210,6 +4210,8 @@ export const frOverrides = {
     overdueFor: d => `plus long que d’habitude · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'Cette session',
+    turnEta: (at, left) => `ETA ${at} · ${left}`,
+    turnOverdue: d => `Plus long que d'habitude · ${d}`,
     roadblock: {
       approval: 'en attente d’approbation',
       input: 'en attente de votre réponse',

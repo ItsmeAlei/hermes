@@ -215,6 +215,8 @@ export const arChat = {
     overdueFor: d => `أطول من المعتاد · ${d}`,
     sessionEta: (name, eta) => `${name}: ${eta}`,
     sessionUntitled: 'هذه الجلسة',
+    turnEta: (at, left) => `الموعد المتوقع ${at} · ${left}`,
+    turnOverdue: d => `أطول من المعتاد · ${d}`,
     roadblock: {
       approval: 'بانتظار الموافقة',
       input: 'بانتظار إجابتك',
