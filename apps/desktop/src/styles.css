@@ -1407,9 +1407,9 @@
 :root.dark .arc-border.arc-current {
   --arc-width: 0.125rem;
   --arc-duration: 1.8s;
-  /* The app's success green (the same token as finished/unread dots), so the
-     open session's ring and its status dot read as one colour. */
-  --arc-c1: var(--portal-status-online, var(--ui-green));
+  /* White light (Alv2's pick). Light themes use the foreground instead, since
+     white would vanish on a pale sidebar. */
+  --arc-c1: #fff;
 }
 
 .arc-border.arc-current::before {
@@ -1447,7 +1447,7 @@
 }
 
 .arc-glow {
-  --arc-c1: var(--portal-status-online, var(--ui-green));
+  --arc-c1: #fff;
   --arc-duration: 1.8s;
   pointer-events: none;
   position: absolute;
@@ -1457,6 +1457,10 @@
   border-radius: var(--radius-md);
   filter: blur(0.4375rem);
   opacity: 0.9;
+}
+
+:root:not(.dark) :is(.arc-border.arc-current, .arc-glow) {
+  --arc-c1: var(--dt-foreground);
 }
 
 .arc-glow.arc-idle {
