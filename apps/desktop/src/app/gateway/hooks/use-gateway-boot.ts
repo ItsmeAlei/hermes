@@ -61,6 +61,7 @@ import {
   liveSecondaryGatewayScopes,
   pruneSecondaryGateways,
   reconnectSecondaryGateways,
+  reportPrimaryGatewayRetrying,
   reportPrimaryGatewayState,
   type ScopedServerRequest,
   setPrimaryGateway,
@@ -674,6 +675,8 @@ export function useGatewayBoot({
 
           if (Date.now() - reconnectFailingSince >= RECONNECT_ESCALATE_AFTER_MS && !escalated) {
             escalated = true
+            // Five minutes in, the status bar stops saying "reconnecting" and says offline.
+            reportPrimaryGatewayRetrying(false)
             // Non-blocking: chat stays readable/draftable while we keep retrying.
             // Settings / Gateway menu remain reachable without a modal lockout.
             notify({
@@ -695,6 +698,9 @@ export function useGatewayBoot({
           } else {
             scheduleReconnect(manual)
           }
+        } else if (!gatewayOpen()) {
+          // No retry follows (a Cloud primary waiting on the user): the socket is plainly offline.
+          reportPrimaryGatewayRetrying(false)
         }
       }
 
@@ -726,6 +732,8 @@ export function useGatewayBoot({
       // descriptors while it's still coming back up.
       const delay = reconnectBackoffDelayMs(reconnectAttempt)
       reconnectAttempt += 1
+      // Between attempts the socket reads 'error'/'closed': say "reconnecting" until the loop escalates.
+      reportPrimaryGatewayRetrying(!escalated)
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null
         void attemptReconnect(manual, 'backoff')
@@ -1274,6 +1282,7 @@ export function useGatewayBoot({
       reportPrimaryGatewayState(st)
 
       if (st === 'open') {
+        reportPrimaryGatewayRetrying(false)
         bootSnapshotSuperseded = true
         openedAt = Date.now()
         primaryReauth.clear()
@@ -1911,6 +1920,7 @@ export function useGatewayBoot({
     return () => {
       cancelled = true
       bootAbort.abort()
+      reportPrimaryGatewayRetrying(false)
       offSwitchLifecycle()
       endGatewaySwitch()
       clearReconnectTimer()

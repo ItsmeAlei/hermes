@@ -4244,6 +4244,7 @@ export const zhOverrides = {
       gatewayChecking: '检查中',
       gatewayConnecting: '连接中',
       gatewayOffline: '离线',
+      gatewayReconnecting: '重新连接中…',
       gatewayRestarting: '重启中…',
       gatewayTitle: '网关',
       customizeTitle: '在状态栏中显示',

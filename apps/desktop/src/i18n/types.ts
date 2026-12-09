@@ -3810,6 +3810,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       gatewayChecking: string
       gatewayConnecting: string
       gatewayOffline: string
+      gatewayReconnecting: string
       gatewayRestarting: string
       gatewayTitle: string
       customizeTitle: string

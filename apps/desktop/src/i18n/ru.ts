@@ -3498,6 +3498,7 @@ export const ruOverrides = {
       gatewayChecking: 'проверка',
       gatewayConnecting: 'подключение',
       gatewayOffline: 'недоступен',
+      gatewayReconnecting: 'переподключение…',
       gatewayRestarting: 'перезапуск…',
       gatewayTitle: 'Шлюз',
       customizeTitle: 'Показывать в статус-баре',

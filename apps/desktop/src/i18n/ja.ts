@@ -3276,6 +3276,7 @@ export const jaOverrides = {
       gatewayChecking: '確認中',
       gatewayConnecting: '接続中',
       gatewayOffline: 'オフライン',
+      gatewayReconnecting: '再接続中…',
       gatewayRestarting: '再起動中…',
       gatewayTitle: 'ゲートウェイ',
       agents: 'エージェント',

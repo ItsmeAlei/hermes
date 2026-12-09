@@ -15,6 +15,7 @@ export interface GatewayHealthPillCopy {
   needsSetup: string
   offline: string
   ready: string
+  reconnecting: string
   restarting: string
   unavailable: string
 }
@@ -31,6 +32,8 @@ export interface GatewayHealthPillInput {
   messagingState?: null | string
   platforms?: null | Record<string, GatewayHealthPlatform>
   restarting?: boolean
+  /** The socket is down but its reconnect loop is still retrying: "reconnecting", not "offline". */
+  retrying?: boolean
   /** A planned backend transition of the active profile (its sandbox
    *  starting, restarting or stopping): shown instead of offline/connecting. */
   transition?: null | string
@@ -92,6 +95,7 @@ export function statusBarGatewayHealth({
   messagingState,
   platforms,
   restarting = false,
+  retrying = false,
   transition = null
 }: GatewayHealthPillInput): GatewayHealthPill {
   const connectionOpen = connectionState === 'open'
@@ -105,7 +109,9 @@ export function statusBarGatewayHealth({
     ? inferenceDetail(copy, inferenceStatus)
     : connectionConnecting
       ? copy.connecting
-      : copy.offline
+      : retrying
+        ? copy.reconnecting
+        : copy.offline
 
   const detail = transition
     ? transition

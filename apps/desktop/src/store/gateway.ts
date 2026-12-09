@@ -40,6 +40,7 @@ import { $primaryGatewayRoute } from '@/store/gateway-primary-route'
 import type { RegistryConfig } from '@/store/gateway-registry-config'
 import { gatewayState } from '@/store/gateway-registry-state'
 import { publishRequestConnection } from '@/store/gateway-request-scope'
+import { syncGatewayRetrying } from '@/store/gateway-retrying'
 import {
   isPrimaryRider,
   notePrimaryRider,
@@ -464,6 +465,11 @@ export function reportPrimaryGatewayState(state: ConnectionState): void {
   reportGatewayState(g.primaryProfile, state)
 }
 
+/** The primary's reconnect loop is (true) or is no longer (false) retrying a down socket. */
+export function reportPrimaryGatewayRetrying(retrying: boolean): void {
+  syncGatewayRetrying(normKey(g.primaryProfile) === g.activeKey, retrying)
+}
+
 function setActive(profile: string): void {
   const activationEpoch = beginGatewayActivation()
   applyActive(profile, activationEpoch)
@@ -503,6 +509,7 @@ function applyActive(profile: string, activationEpoch: number, shownProfile?: st
     const gateway = activeGateway()
     g.$gateway.set(gateway)
     setGatewayState(gateway?.connectionState ?? 'closed')
+    syncGatewayRetrying(normKey(g.primaryProfile) === g.activeKey)
     // The registry connection (null: local pool) moves with the profile it serves.
     publishRequestConnection(activeGatewayConnectionId(), shown)
     g.$activeProfile.set(routeProfile)

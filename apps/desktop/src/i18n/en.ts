@@ -4398,6 +4398,7 @@ export const en: Translations = {
       gatewayChecking: 'checking',
       gatewayConnecting: 'connecting',
       gatewayOffline: 'offline',
+      gatewayReconnecting: 'reconnecting…',
       gatewayRestarting: 'restarting…',
       gatewayTitle: 'Gateway',
       customizeTitle: 'Show in status bar',

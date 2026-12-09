@@ -54,6 +54,7 @@ import { shouldOfferLocalReveal } from '@/store/file-actions'
 import { $freeTierSignInOpen, $freeTierStatus, FREE_TIER_MODEL } from '@/store/free-tier'
 import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
 import { $gateway } from '@/store/gateway'
+import { $gatewayRetrying } from '@/store/gateway-retrying'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $profileRailVisible } from '@/store/profile-rail-prefs'
 import {
@@ -250,6 +251,7 @@ export function useStatusbarItems({
   const primaryCwd = useStore($currentCwd)
   const primaryUsage = useStore($currentUsage)
   const gatewayRestarting = useStore($gatewayRestarting)
+  const gatewayRetrying = useStore($gatewayRetrying)
   // The active profile's sandbox starting / restarting / stopping on purpose.
   const backendTransition = useStore($backendTransitions)[transitionProfileKey(activeGatewayProfile)] ?? null
   const transitionLabel = backendTransition ? backendTransitionLabel(backendTransition, t.sandbox) : null
@@ -507,6 +509,7 @@ export function useStatusbarItems({
       needsSetup: copy.gatewayNeedsSetup,
       offline: copy.gatewayOffline,
       ready: copy.gatewayReady,
+      reconnecting: copy.gatewayReconnecting,
       restarting: copy.gatewayRestarting,
       unavailable: copy.gatewayUnavailable
     },
@@ -515,11 +518,12 @@ export function useStatusbarItems({
     messagingState: statusSnapshot?.gateway_state,
     platforms: statusSnapshot?.gateway_platforms,
     restarting: gatewayRestarting,
+    retrying: gatewayRetrying,
     transition: transitionLabel
   })
 
   const inferenceReady = gatewayOpen && inferenceStatus?.ready === true && !gatewayHealth.degraded
-  const gatewayDegraded = gatewayOpen || gatewayConnecting || gatewayHealth.degraded
+  const gatewayDegraded = gatewayOpen || gatewayConnecting || gatewayRetrying || gatewayHealth.degraded
 
   const gatewayClassName = inferenceReady
     ? undefined

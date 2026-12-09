@@ -4848,6 +4848,7 @@ export const frOverrides = {
       gatewayChecking: 'vérification',
       gatewayConnecting: 'connexion',
       gatewayOffline: 'hors ligne',
+      gatewayReconnecting: 'reconnexion…',
       gatewayRestarting: 'redémarrage…',
       gatewayTitle: 'Gateway',
       customizeTitle: "Afficher dans la barre d'état",

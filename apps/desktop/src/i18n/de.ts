@@ -4840,6 +4840,7 @@ export const deOverrides = {
       gatewayChecking: 'wird geprüft',
       gatewayConnecting: 'wird verbunden',
       gatewayOffline: 'offline',
+      gatewayReconnecting: 'wird neu verbunden…',
       gatewayRestarting: 'wird neu gestartet…',
       gatewayTitle: 'Gateway',
       customizeTitle: 'In der Statusleiste anzeigen',

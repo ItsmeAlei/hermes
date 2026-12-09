@@ -419,6 +419,7 @@ export const zhHantChrome = {
       gatewayChecking: '檢查中',
       gatewayConnecting: '連線中',
       gatewayOffline: '離線',
+      gatewayReconnecting: '重新連線中…',
       gatewayRestarting: '重新啟動中…',
       gatewayTitle: '閘道',
       agents: '代理',

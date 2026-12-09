@@ -510,6 +510,7 @@ deleteDesc: title => `سيتم حذف «${title}» نهائيًا. لا يمكن
       gatewayChecking: 'جار فحص البوابة',
       gatewayConnecting: 'جار اتصال البوابة',
       gatewayOffline: 'البوابة غير متصلة',
+      gatewayReconnecting: 'جار إعادة الاتصال...',
       gatewayRestarting: 'جار إعادة التشغيل...',
       gatewayTitle: 'البوابة',
       agents: 'الوكلاء',

@@ -4823,6 +4823,7 @@ export const esOverrides = {
       gatewayChecking: 'comprobando',
       gatewayConnecting: 'conectando',
       gatewayOffline: 'sin conexión',
+      gatewayReconnecting: 'reconectando…',
       gatewayRestarting: 'reiniciando…',
       gatewayTitle: 'Puerta de enlace',
       customizeTitle: 'Mostrar en la barra de estado',

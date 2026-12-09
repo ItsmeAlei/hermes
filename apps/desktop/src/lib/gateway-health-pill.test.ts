@@ -13,6 +13,7 @@ const copy = {
   needsSetup: en.shell.statusbar.gatewayNeedsSetup,
   offline: en.shell.statusbar.gatewayOffline,
   ready: en.shell.statusbar.gatewayReady,
+  reconnecting: en.shell.statusbar.gatewayReconnecting,
   restarting: en.shell.statusbar.gatewayRestarting,
   unavailable: en.shell.statusbar.gatewayUnavailable
 }
@@ -31,6 +32,33 @@ const openReady = {
 }
 
 describe('statusBarGatewayHealth', () => {
+  it('reads reconnecting, not offline, while the reconnect loop is still retrying a down socket', () => {
+    for (const connectionState of ['closed', 'error']) {
+      expect(statusBarGatewayHealth({ connectionState, copy, inferenceStatus: null, retrying: true }).detail).toBe(
+        copy.reconnecting
+      )
+      expect(statusBarGatewayHealth({ connectionState, copy, inferenceStatus: null }).detail).toBe(copy.offline)
+    }
+
+    // A dial in flight still reads connecting, and a planned transition still wins.
+    const dialing = statusBarGatewayHealth({
+      connectionState: 'connecting',
+      copy,
+      inferenceStatus: null,
+      retrying: true
+    })
+    expect(dialing.detail).toBe(copy.connecting)
+
+    const planned = statusBarGatewayHealth({
+      connectionState: 'closed',
+      copy,
+      inferenceStatus: null,
+      retrying: true,
+      transition: 'starting'
+    })
+    expect(planned.detail).toBe('starting')
+  })
+
   it('does not paint Gateway ready when the serve socket is up and messaging is down', () => {
     const pill = statusBarGatewayHealth({
       ...openReady,
