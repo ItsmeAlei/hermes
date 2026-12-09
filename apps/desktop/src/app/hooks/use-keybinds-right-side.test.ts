@@ -45,6 +45,7 @@ beforeEach(() => {
     () =>
       useKeybinds({
         archiveSelectedSession: () => undefined,
+        deleteSelectedSession: () => undefined,
         openNewSessionTab: () => undefined,
         requestGateway: <T>() => Promise.resolve(undefined as T),
         startFreshSession: () => undefined,

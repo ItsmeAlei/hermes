@@ -35,6 +35,7 @@ const SESSION_ID = 'pop-esc'
 function KeybindHarness() {
   const deps: KeybindRuntimeDeps = {
     archiveSelectedSession: vi.fn(),
+    deleteSelectedSession: vi.fn(),
     openNewSessionTab: vi.fn(),
     requestGateway: vi.fn(),
     startFreshSession: vi.fn(),

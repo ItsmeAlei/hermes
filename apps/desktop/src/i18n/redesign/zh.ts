@@ -146,6 +146,7 @@ export const zhRedesign: RedesignOverlay = {
       'session.focusSearch': '搜索对话',
       'session.togglePin': '固定/取消固定当前对话',
       'session.archive': '归档当前对话',
+      'session.delete': '删除当前对话',
       'conversation.scrollPageUp': '向上翻动一页对话',
       'conversation.scrollPageDown': '向下翻动一页对话',
       'view.toggleSidebar': '切换对话侧边栏'

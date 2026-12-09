@@ -845,6 +845,7 @@
   "keybinds.actions.profile.switch.9": ["ja","zh-hant"],
   "keybinds.actions.profile.toggleAll": ["ja","zh-hant"],
   "keybinds.actions.session.archive": ["ar","ja","zh-hant"],
+  "keybinds.actions.session.delete": ["ja","zh-hant"],
   "keybinds.actions.session.focusSearch": ["ja","zh-hant"],
   "keybinds.actions.session.new": ["ja","zh-hant"],
   "keybinds.actions.session.newTab": ["ja","zh-hant"],

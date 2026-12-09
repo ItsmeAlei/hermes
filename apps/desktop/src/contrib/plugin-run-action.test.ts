@@ -30,6 +30,7 @@ const wrapper = ({ children }: { children: ReactNode }) => createElement(MemoryR
 
 const deps = {
   archiveSelectedSession: vi.fn(),
+  deleteSelectedSession: vi.fn(),
   openNewSessionTab: vi.fn(),
   requestGateway: <T>() => Promise.resolve(undefined as T),
   startFreshSession: vi.fn(),

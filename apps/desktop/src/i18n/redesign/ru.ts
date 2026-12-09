@@ -147,6 +147,7 @@ export const ruRedesign: RedesignOverlay = {
       'session.focusSearch': 'Поиск по чатам',
       'session.togglePin': 'Закрепить / открепить текущий чат',
       'session.archive': 'В архив текущий чат',
+      'session.delete': 'Удалить текущий чат',
       'view.toggleSidebar': 'Показать / скрыть панель чатов'
     }
   },

@@ -206,6 +206,7 @@ export const enRedesign: RedesignOverlay = {
       'session.focusSearch': 'Search chats',
       'session.togglePin': 'Pin / unpin current chat',
       'session.archive': 'Archive current chat',
+      'session.delete': 'Delete current chat',
       'view.toggleSidebar': 'Toggle chats sidebar',
       'view.cycleSidebarGrouping': 'Cycle chat grouping'
     }

@@ -88,6 +88,7 @@ beforeEach(() => {
       useKeybinds({
         requestGateway: vi.fn(),
         archiveSelectedSession: () => undefined,
+        deleteSelectedSession: () => undefined,
         openNewSessionTab: () => undefined,
         startFreshSession: () => undefined,
         toggleCommandCenter: () => undefined,

@@ -30,6 +30,7 @@ async function mountKeybinds(inTerminal = false) {
 
   const deps = {
     archiveSelectedSession: vi.fn(),
+    deleteSelectedSession: vi.fn(),
     openNewSessionTab: vi.fn(),
     requestGateway: vi.fn(),
     startFreshSession: vi.fn(),

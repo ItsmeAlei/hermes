@@ -36,6 +36,7 @@ async function releaseFrom(html: string) {
     () =>
       useKeybinds({
         archiveSelectedSession: vi.fn(),
+        deleteSelectedSession: vi.fn(),
         openNewSessionTab: vi.fn(),
         requestGateway: vi.fn(),
         startFreshSession: vi.fn(),
@@ -84,6 +85,7 @@ it('preserves the actual printable key when a non-slash glyph hits physical Slas
     () =>
       useKeybinds({
         archiveSelectedSession: vi.fn(),
+        deleteSelectedSession: vi.fn(),
         openNewSessionTab: vi.fn(),
         requestGateway: vi.fn(),
         startFreshSession: vi.fn(),
