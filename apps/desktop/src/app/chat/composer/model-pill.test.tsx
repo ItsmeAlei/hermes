@@ -8,13 +8,15 @@ import { type SessionView, SessionViewProvider } from '@/app/chat/session-view'
 import { ModelMenuCloseContext } from '@/app/shell/model-menu-panel'
 import { registry } from '@/contrib/registry'
 import { formatModelPillLabel } from '@/lib/model-status-label'
+import { $gatewayRetrying } from '@/store/gateway-retrying'
 import {
   $activeSessionId,
   $currentModel,
   setCurrentFastMode,
   setCurrentModel,
   setCurrentModelSource,
-  setCurrentServiceTier
+  setCurrentServiceTier,
+  setGatewayState
 } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 
@@ -37,6 +39,8 @@ afterEach(() => {
   setCurrentModel('')
   setCurrentModelSource('')
   setCurrentServiceTier('')
+  setGatewayState('idle')
+  $gatewayRetrying.set(false)
   $shellChoice.set(null)
 })
 
@@ -230,6 +234,34 @@ describe('ModelPill provider fallback', () => {
     const pill = screen.getByTestId('model-pill')
     expect(pill.textContent).toContain(formatModelPillLabel('ag/gemini-4-neon'))
     expect(pill.getAttribute('aria-label')).not.toMatch(/deepseek/)
+  })
+
+  it('tints only the selected model name: green when live, red when offline or on a fallback', () => {
+    setGatewayState('open')
+    const { unmount } = renderPill(fallbackView(null))
+    const name = () => screen.getByTestId('model-pill-name')
+
+    expect(name().dataset.health).toBe('live')
+    expect(name().className).toContain('text-(--ui-green)')
+    unmount()
+
+    renderPill(fallbackView({ model: 'deepseek-v4-flash', provider: 'deepseek' }))
+    expect(name().dataset.health).toBe('offline')
+    expect(name().className).toContain('text-(--ui-red)')
+    cleanup()
+
+    act(() => setGatewayState('closed'))
+    renderPill(fallbackView(null))
+    expect(name().dataset.health).toBe('offline')
+    cleanup()
+
+    act(() => setGatewayState('connecting'))
+    renderPill(fallbackView(null))
+    expect(name().dataset.health).toBeUndefined()
+    expect(name().className).not.toMatch(/ui-(green|red)/)
+
+    act(() => $gatewayRetrying.set(true))
+    expect(name().dataset.health).toBe('offline')
   })
 })
 

@@ -18,7 +18,8 @@ import type { FallbackRoute } from '@/lib/fallback-route'
 import { ChevronDown } from '@/lib/icons'
 import { formatModelPillLabel, providerDisplayName } from '@/lib/model-status-label'
 import { cn } from '@/lib/utils'
-import { $currentModelSource, setModelPickerOpen } from '@/store/session'
+import { $gatewayRetrying } from '@/store/gateway-retrying'
+import { $currentModelSource, $gatewayState, setModelPickerOpen } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
 
 import { useComposerModelPillLabel } from './contrib'
@@ -35,6 +36,33 @@ import type { ChatBarState } from './types'
 // arbitrary 160px.
 const UNKNOWN_TIER = atom('')
 const NO_FALLBACK = atom<FallbackRoute | null>(null)
+
+/** Live (green) / offline (red) tint for the selected model's NAME only — the menu rows stay plain.
+ *  Offline: the gateway socket is down (or retrying), or a provider fallback is answering because the
+ *  pick could not respond. Live: the socket is open and the pick itself is serving. Neither while the
+ *  gateway is still coming up, so a cold start doesn't flash red. No polling: both signals are pushed. */
+export type ModelPillHealth = 'live' | 'offline' | null
+
+export function modelPillHealth(
+  gatewayState: string,
+  retrying: boolean,
+  fallback: FallbackRoute | null
+): ModelPillHealth {
+  if (retrying || gatewayState === 'closed' || gatewayState === 'error') {
+    return 'offline'
+  }
+
+  if (gatewayState !== 'open') {
+    return null
+  }
+
+  return fallback ? 'offline' : 'live'
+}
+
+const HEALTH_TEXT: Record<'live' | 'offline', string> = {
+  live: 'text-(--ui-green)',
+  offline: 'text-(--ui-red)'
+}
 
 const PILL = cn(
   'h-(--composer-control-size) min-w-0 shrink gap-1 rounded-md px-2 text-xs font-normal',
@@ -79,6 +107,9 @@ export function ModelPill({
   const reasoningEffort = useStore(view.$reasoningEffort)
   const modelSource = useStore($currentModelSource)
   const runtimeId = useStore(view.$runtimeId)
+  const gatewayState = useStore($gatewayState)
+  const gatewayRetrying = useStore($gatewayRetrying)
+  const health = modelPillHealth(gatewayState, gatewayRetrying, fallbackRoute)
   const [open, setOpen] = useState(false)
   const restoreSelection = useRef<(() => void) | null>(null)
   const scope = useComposerScope()
@@ -160,6 +191,7 @@ export function ModelPill({
       currentModel={currentModel}
       // Fast/tier are the pick's policy; the fallback route does not inherit them.
       fastMode={fallbackRoute ? false : fastMode}
+      health={health}
       model={model}
       pillLabel={pillLabel}
       pinnedLabel={copy.modelPinned}
@@ -266,6 +298,7 @@ function ModelPillLabel({
   compact,
   currentModel,
   fastMode,
+  health,
   model,
   pillLabel,
   pinnedLabel,
@@ -276,6 +309,7 @@ function ModelPillLabel({
   compact: boolean
   currentModel: string
   fastMode: boolean
+  health: ModelPillHealth
   model: ChatBarState['model']
   pillLabel: null | string | undefined
   pinnedLabel: string
@@ -293,7 +327,11 @@ function ModelPillLabel({
   return (
     <>
       {currentModel.trim() ? (
-        <span className="portal-composer-model-name truncate">
+        <span
+          className={cn('portal-composer-model-name truncate', health && HEALTH_TEXT[health])}
+          data-health={health ?? undefined}
+          data-testid="model-pill-name"
+        >
           {pillLabel ??
             formatModelPillLabel(shownModel, {
               fastMode,
