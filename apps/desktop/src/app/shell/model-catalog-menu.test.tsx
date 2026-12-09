@@ -29,6 +29,8 @@ import {
   setModelVisibilityOpen,
   setVisibleModels
 } from '@/store/model-visibility'
+import { $collapsedProviders } from '@/store/provider-collapse'
+import { $providerOrder } from '@/store/provider-order'
 import { $defaultReasoningEffort } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 import type { LocalRuntimeJob } from '@/types/hermes'
@@ -71,6 +73,8 @@ beforeEach((): void => {
   window.localStorage.clear()
   $visibleModels.set(null)
   $favoriteModels.set([])
+  $providerOrder.set([])
+  $collapsedProviders.set([])
   queryClient.setQueryData(localModelsKey(localModelsOwner(), 'jobs'), [])
   // These suites exercise the local-models rows, which ship behind --local.
   $localModelsEnabled.set(true)
@@ -1131,5 +1135,48 @@ describe('large-context (-900k) siblings', () => {
     fireEvent.click(star)
 
     expect($favoriteModels.get()).toEqual([])
+  })
+})
+
+// The user sorts the provider groups by dragging a header; Alt+arrow is the
+// keyboard way to do the same from the search field, and the order is saved.
+describe('the user orders the provider groups', () => {
+  const headingOrder = () =>
+    screen
+      .getAllByRole('menuitem')
+      .filter(el => el.dataset.modelPickerHeading === 'true')
+      .map(el => el.textContent)
+
+  beforeEach(() => {
+    getGlobalModelOptions.mockResolvedValue({
+      providers: [
+        { models: ['gemini-2.5-flash'], name: 'Google', slug: 'google' },
+        { models: ['gpt-5'], name: 'OpenAI API', slug: 'openai-api' },
+        { models: ['claude-sonnet-5'], name: 'Anthropic', slug: 'anthropic' }
+      ]
+    })
+  })
+
+  it('opens with OpenAI API last, then Alt+arrow moves the highlighted row group and saves it', async () => {
+    renderMenu({ model: 'gpt-5', provider: 'openai-api' })
+    await screen.findByText('Gemini 2.5')
+    expect(headingOrder()).toEqual(['Anthropic', 'Google', 'OpenAI API'])
+
+    const search = screen.getByRole('textbox', { name: 'Search models' })
+
+    fireEvent.keyDown(search, { altKey: true, key: 'ArrowUp' })
+
+    await vi.waitFor(() => expect(headingOrder()).toEqual(['Anthropic', 'OpenAI API', 'Google']))
+    expect($providerOrder.get()).toEqual(['anthropic', 'openai-api', 'google'])
+  })
+
+  it('still collapses a group when its header is clicked', async () => {
+    renderMenu()
+    await screen.findByText('Gemini 2.5')
+
+    fireEvent.click(screen.getByText('Google').closest('[role="menuitem"]')!)
+
+    expect($collapsedProviders.get()).toEqual(['google'])
+    expect($providerOrder.get()).toEqual([])
   })
 })

@@ -1,6 +1,8 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { $providerOrder } from '@/store/provider-order'
+
 import { DEFAULT_MODEL_PICKER_FILTER_STATE } from '../filter-state'
 import {
   resetWebTelemetry,
@@ -99,7 +101,9 @@ describe('portal picker telemetry wiring', () => {
 })
 
 describe('picker provider order', () => {
-  it('moves the Nous free-tier and OpenAI API groups to the bottom, keeping the rest in catalog order', () => {
+  beforeEach(() => $providerOrder.set([]))
+
+  it('moves the Nous free-tier and OpenAI API groups to the bottom, with the rest alphabetical', () => {
     const { result } = renderHook(() =>
       usePickerProviders({
         customModels: [],
@@ -119,5 +123,24 @@ describe('picker provider order', () => {
     )
 
     expect(result.current.map(provider => provider.slug)).toEqual(['anthropic', 'google', 'nous', 'openai-api'])
+  })
+
+  it("puts the user's dragged order first, with providers connected since then at the end", () => {
+    $providerOrder.set(['openai-api', 'google', 'nous'])
+
+    const { result } = renderHook(() =>
+      usePickerProviders({
+        customModels: [],
+        localModelsShown: false,
+        providers: [
+          { models: ['o'], name: 'OpenAI API', slug: 'openai-api' },
+          { free_tier_row: true, models: ['nous/welcome'], name: 'Nous · free tier', slug: 'nous' },
+          { models: ['a'], name: 'Anthropic', slug: 'anthropic' },
+          { models: ['g'], name: 'Google', slug: 'google' }
+        ]
+      })
+    )
+
+    expect(result.current.map(provider => provider.slug)).toEqual(['openai-api', 'google', 'nous', 'anthropic'])
   })
 })

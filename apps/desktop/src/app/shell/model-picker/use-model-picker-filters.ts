@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n'
 import { catalogProviderMatches } from '@/lib/model-options'
 import { withCustomModels } from '@/store/custom-models'
 import type { ModelFamily } from '@/store/model-visibility'
+import { $providerOrder, applyProviderOrder } from '@/store/provider-order'
 
 import type { ModelMenuController } from '../model-catalog-menu'
 
@@ -258,21 +259,30 @@ export function useSelectModelFamily({
   )
 }
 
-// Groups the user scrolls past to reach their own providers: the no-account
-// Nous free-tier route (matched by its flag, never its copy) and the raw OpenAI
-// API key route. They keep this order, under every other group.
+// The default order, until the user drags a group (their order then wins):
+// the groups they scroll past to reach their own providers go last, the
+// no-account Nous free-tier route (matched by its flag, never its copy) and
+// then the raw OpenAI API key route.
 const TRAILING_PROVIDERS: readonly ((provider: ModelOptionProvider) => boolean)[] = [
   provider => provider.free_tier_row === true,
   provider => provider.slug === 'openai-api'
 ]
 
-// -1 (every other group) sorts ahead of 0, 1, …; sort is stable, so the
-// catalog's own order holds within each rank.
+// -1 (every other group) sorts ahead of 0, 1, ….
 const trailingRank = (provider: ModelOptionProvider) => TRAILING_PROVIDERS.findIndex(matches => matches(provider))
 
-/** Catalog order, with the trailing groups moved to the bottom. */
-function orderPickerProviders(providers: readonly ModelOptionProvider[]): ModelOptionProvider[] {
-  return [...providers].sort((a, b) => trailingRank(a) - trailingRank(b))
+/** The user's order when they have one; providers it has not seen follow it in
+ *  the default order: alphabetical by name (stable, where the backend floats the
+ *  current provider first and would reshuffle on every switch), trailing groups last. */
+function orderPickerProviders(
+  providers: readonly ModelOptionProvider[],
+  order: readonly string[]
+): ModelOptionProvider[] {
+  const byDefault = [...providers].sort(
+    (a, b) => trailingRank(a) - trailingRank(b) || a.name.localeCompare(b.name)
+  )
+
+  return applyProviderOrder(byDefault, order)
 }
 
 
@@ -286,6 +296,8 @@ export function usePickerProviders({
   localModelsShown: boolean
   providers: readonly ModelOptionProvider[] | undefined
 }): readonly ModelOptionProvider[] {
+  const order = useStore($providerOrder)
+
   const resolved = useMemo(
     () =>
       orderPickerProviders(
@@ -299,9 +311,10 @@ export function usePickerProviders({
               (localModelsShown || provider.slug !== LOCAL_PROVIDER_SLUG)
           ) ?? [],
           customModels
-        )
+        ),
+        order
       ),
-    [providers, localModelsShown, customModels]
+    [providers, localModelsShown, customModels, order]
   )
 
   useEffect(() => setWebTelemetryProviderCount(resolved.length), [resolved.length])
