@@ -283,6 +283,7 @@ $script:UiStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $script:UiState = [hashtable]::Synchronized(@{
     status     = "running"      # running | done | manual | error
     message    = $script:UiStage
+    percent    = 0              # whole-update completion, 0-100, never decreases
     clock      = $script:UiStopwatch
     receipt    = $null
     acknowledged_receipt = $null
@@ -385,6 +386,7 @@ function Start-UiServer([string]$HtmlPath) {
                         $snapshot = @{
                             status          = $State.status
                             message         = $State.message
+                            percent         = $State.percent
                             elapsed_seconds = $elapsed
                             receipt         = $State.receipt
                         } | ConvertTo-Json -Compress
@@ -497,6 +499,7 @@ function Publish-UiEvent([string]$Status, [string]$Message) {
     $script:UiState.receipt = $receipt
     $script:UiState.acknowledged_receipt = $null
     $script:UiState.message = $Message
+    if ($Status -in @("done", "manual")) { $script:UiState.percent = 100 }
     $script:UiState.status = $Status
     if ($script:UiServer) {
         $deliveryWait = [System.Diagnostics.Stopwatch]::StartNew()
@@ -523,6 +526,77 @@ function Get-UiProgressLine {
     return "$script:UiStage`r`n$(Get-UiElapsedText)"
 }
 
+# ── Weighted completion ────────────────────────────────────────────────────
+# No step reports item counts through the stage file (pip, pnpm and the
+# builds are opaque here), so completion is weighted by stage. Each known
+# stage owns a band of the bar sized by how long it typically takes on
+# Windows: @(band start, band end, typical seconds). Inside a band the bar
+# eases toward the band end (1 - e^(-t/typical)): 63% of the band at the
+# typical time, still moving but never reaching the next stage's band when a
+# stage runs long. Skipped stages (an unchanged desktop build is reused) jump
+# forward; nothing ever moves the bar backwards. Only a finished update reads
+# 100%. Names match hermes_cli/update_stage.py publishers and this script's
+# own Publish-UiProgress calls, in the order a full update runs them.
+$script:UiStageBands = @{
+    "Hermes will open once done."       = @(0, 2, 5)
+    "Testing quiet update"              = @(0, 90, 20)
+    "Waiting for Hermes to close"       = @(0, 3, 10)
+    "Updating code and dependencies"    = @(3, 6, 15)
+    "Downloading updates"               = @(6, 12, 30)
+    "Updating dependencies"             = @(12, 18, 45)
+    "Updating Python dependencies (PM)" = @(18, 28, 120)
+    "Updating Python dependencies"      = @(18, 28, 120)
+    "Building the apps"                 = @(28, 30, 10)
+    "Updating Node dependencies"        = @(30, 42, 150)
+    "Building the TUI"                  = @(42, 47, 60)
+    "Building the web UI"               = @(47, 55, 120)
+    "Building the desktop app"          = @(55, 84, 900)
+    "Packaging the desktop app"         = @(84, 92, 240)
+    "Building the Webapp"               = @(92, 95, 90)
+    "Restarting Hermes services"        = @(95, 98, 30)
+    "Rebuilding Desktop"                = @(84, 96, 900)
+    "Opening Hermes"                    = @(98, 99, 5)
+}
+$script:UiBand = $script:UiStageBands["Hermes will open once done."]
+$script:UiBandStartedAt = 0.0
+$script:UiPercentExact = 0.0
+
+function Set-UiStageBand([string]$Message) {
+    $floor = $script:UiPercentExact
+    $band = $script:UiStageBands[$Message]
+    if ($band) {
+        $start = [Math]::Max([double]$band[0], $floor)
+        $end = [double]$band[1]
+        $typical = [double]$band[2]
+    } else {
+        # Unknown stage ("Retrying update", a newer backend's stage): creep a
+        # quarter of the way toward the last pre-finish point.
+        $start = $floor
+        $end = $floor + (98 - $floor) * 0.25
+        $typical = 60.0
+    }
+    if ($end -lt $start) { $end = $start }
+    $script:UiBand = @($start, $end, $typical)
+    $script:UiBandStartedAt = $script:UiStopwatch.Elapsed.TotalSeconds
+    Update-UiPercent
+}
+
+function Update-UiPercent {
+    if ($script:UiState.status -ne "running") { return }
+    $start, $end, $typical = $script:UiBand
+    $t = [Math]::Max(0.0, $script:UiStopwatch.Elapsed.TotalSeconds - $script:UiBandStartedAt)
+    $exact = $start + ($end - $start) * (1 - [Math]::Exp(-$t / $typical))
+    if ($exact -gt $script:UiPercentExact) { $script:UiPercentExact = [Math]::Min(99.0, $exact) }
+    $percent = [int][Math]::Floor($script:UiPercentExact)
+    $script:UiState.percent = $percent
+    if ($script:Ui -and $script:Ui.Fill) {
+        try {
+            $script:Ui.Fill.Width = [int][Math]::Round($script:Ui.Bar.ClientSize.Width * $percent / 100)
+            $script:Ui.Percent.Text = "$percent%"
+        } catch {}
+    }
+}
+
 function Publish-UiProgress([string]$Message) {
     # Stages come from the orchestrator's own control flow. Child stdout and
     # stderr remain asynchronously drained in Invoke-HermesStep and are never
@@ -532,6 +606,7 @@ function Publish-UiProgress([string]$Message) {
     $script:UiState.status = "running"
     $script:UiState.receipt = $null
     $script:UiState.acknowledged_receipt = $null
+    Set-UiStageBand $Message
     if ($script:Ui) {
         try {
             $script:Ui.Sub.Text = Get-UiProgressLine
@@ -596,10 +671,14 @@ function Show-ProgressWindow {
             $back = [System.Drawing.Color]::White
             $fore = [System.Drawing.ColorTranslator]::FromHtml("#1A1A1A")
             $mute = [System.Drawing.ColorTranslator]::FromHtml("#6B6B6B")
+            $track = [System.Drawing.ColorTranslator]::FromHtml("#E5E5E5")
+            $green = [System.Drawing.ColorTranslator]::FromHtml("#1F8A65")   # desktop --ui-green (light)
         } else {
             $back = [System.Drawing.ColorTranslator]::FromHtml("#232323")
             $fore = [System.Drawing.ColorTranslator]::FromHtml("#F5F5F5")
             $mute = [System.Drawing.ColorTranslator]::FromHtml("#A8A8A8")
+            $track = [System.Drawing.ColorTranslator]::FromHtml("#3A3A3A")
+            $green = [System.Drawing.ColorTranslator]::FromHtml("#55A583")   # desktop --ui-green (dark)
         }
         $form = New-Object System.Windows.Forms.Form
         $form.Text = "Hermes"
@@ -611,10 +690,22 @@ function Show-ProgressWindow {
         $form.StartPosition = "CenterScreen"
         $form.BackColor = $back
 
-        $bar = New-Object System.Windows.Forms.ProgressBar
-        $bar.Style = "Marquee"
-        $bar.MarqueeAnimationSpeed = 30
-        $bar.SetBounds(60, 128, 160, 8)
+        # Determinate bar drawn from two panels: the themed ProgressBar
+        # ignores BackColor/ForeColor, and its Marquee only animates while
+        # this thread pumps messages, so it sat empty through long steps.
+        $bar = New-Object System.Windows.Forms.Panel
+        $bar.BackColor = $track
+        $bar.SetBounds(60, 120, 160, 6)
+        $fill = New-Object System.Windows.Forms.Panel
+        $fill.BackColor = $green
+        $fill.SetBounds(0, 0, 0, 6)
+        $bar.Controls.Add($fill)
+        $percentLabel = New-Object System.Windows.Forms.Label
+        $percentLabel.Text = "$($script:UiState.percent)%"
+        $percentLabel.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9)
+        $percentLabel.ForeColor = $green
+        $percentLabel.TextAlign = "MiddleCenter"
+        $percentLabel.SetBounds(60, 130, 160, 20)
         $title = New-Object System.Windows.Forms.Label
         $title.Text = "Updating Hermes"
         $title.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 12)
@@ -628,6 +719,7 @@ function Show-ProgressWindow {
         $sub.TextAlign = "TopCenter"
         $sub.SetBounds(24, 190, 232, 48)
         $form.Controls.Add($bar)
+        $form.Controls.Add($percentLabel)
         $form.Controls.Add($title)
         $form.Controls.Add($sub)
         $form.Show()
@@ -640,12 +732,14 @@ function Show-ProgressWindow {
             if ($script:Win32) { [HermesHandoff.Win32]::SetForegroundWindow($form.Handle) | Out-Null }
         } catch {}
         [System.Windows.Forms.Application]::DoEvents()
-        $script:Ui = [pscustomobject]@{ Form = $form; Bar = $bar; Title = $title; Sub = $sub; Timer = $null }
+        $script:Ui = [pscustomobject]@{ Form = $form; Bar = $bar; Fill = $fill; Percent = $percentLabel; Title = $title; Sub = $sub; Timer = $null }
+        Update-UiPercent
         $timer = New-Object System.Windows.Forms.Timer
         $timer.Interval = 1000
         $timer.Add_Tick({
             if ($script:Ui -and $script:Ui.Sub) {
                 $script:Ui.Sub.Text = Get-UiProgressLine
+                Update-UiPercent
             }
         })
         $script:Ui.Timer = $timer
@@ -673,6 +767,7 @@ function Show-ErrorFinale([string]$Message) {
         $ui = $script:Ui
         if ($ui.Timer) { $ui.Timer.Stop() }
         $ui.Bar.Visible = $false
+        $ui.Percent.Visible = $false
         $ui.Title.Text = "Failed to update"
         $ui.Sub.Text = "Run `"hermes debug share`" in a terminal to send a report."
         $close = New-Object System.Windows.Forms.Button
@@ -715,6 +810,7 @@ function Show-ManualFinale([string]$Message) {
         $ui = $script:Ui
         if ($ui.Timer) { $ui.Timer.Stop() }
         $ui.Bar.Visible = $false
+        $ui.Percent.Visible = $false
         $ui.Title.Text = "Update complete"
         $ui.Sub.Text = $Message
         $close = New-Object System.Windows.Forms.Button
@@ -1283,6 +1379,7 @@ function Invoke-HermesStep([string]$Exe, [string[]]$HermesArgs, [string]$Tag) {
             }
         }
         if ($script:Ui) { [System.Windows.Forms.Application]::DoEvents() }
+        Update-UiPercent
         Update-MarkerHeartbeat
         [void](Sync-HandoffLog)
         if ((Get-Date) -ge $nextStageCheck) {

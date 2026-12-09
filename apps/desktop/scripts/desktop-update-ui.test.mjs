@@ -94,3 +94,37 @@ test('continues displaying a healthy long update while progress remains reachabl
   assert.equal(document.body.className, '')
   assert.equal(document.getElementById('line').textContent, 'Building Desktop')
 })
+
+test('fills the green bar from the served percent and never moves it backwards', async () => {
+  const percents = [12, 40, 33, 57]
+  let call = 0
+  const fetch = vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ status: 'running', message: 'Building the desktop app', percent: percents[Math.min(call++, percents.length - 1)] })
+  }))
+  const document = openPage(fetch)
+  const seen = []
+  for (let i = 0; i < percents.length; i++) {
+    await vi.advanceTimersByTimeAsync(i === 0 ? 0 : 400)
+    seen.push(document.getElementById('percent').textContent)
+  }
+  assert.deepEqual(seen, ['12%', '40%', '40%', '57%'])
+  assert.equal(document.getElementById('fill').style.width, '57%')
+  assert.ok(document.body.classList.contains('has-percent'))
+})
+
+test('a finished update reads 100% and a server without percent keeps the loader-only layout', async () => {
+  let call = 0
+  const fetch = vi.fn(async url => {
+    if (url.startsWith('/ack/')) return { ok: true }
+    return { ok: true, json: async () => (call++ === 0 ? { status: 'running', message: 'Opening Hermes', percent: 98 } : { status: 'done', receipt: 'r' }) }
+  })
+  const document = openPage(fetch)
+  await vi.advanceTimersByTimeAsync(1000)
+  assert.equal(document.body.className, 'done has-percent')
+  assert.equal(document.getElementById('percent').textContent, '100%')
+
+  const legacy = openPage(vi.fn(async () => ({ ok: true, json: async () => ({ status: 'running', message: 'Updating dependencies' }) })))
+  await vi.advanceTimersByTimeAsync(1000)
+  assert.ok(!legacy.body.classList.contains('has-percent'))
+})
