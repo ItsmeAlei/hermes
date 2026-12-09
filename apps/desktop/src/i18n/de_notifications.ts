@@ -5,6 +5,8 @@ export const deNotifications = {
   enableAll: 'Benachrichtigungen aktivieren',
   enableAllDesc: 'Aus schaltet jede Benachrichtigung unten stumm.',
   focusedHint: 'Abschluss-Alerts feuern nur, während Hermes im Hintergrund ist.',
+  popup: 'Eck-Popup für fertige Aufgaben',
+  popupDesc: 'Fertige Antworten und Aufgaben gleiten unten rechts über anderen Apps ein, statt als System-Toast. Klick öffnet den Chat.',
   kinds: {
     approval: {
       label: 'Genehmigung nötig',

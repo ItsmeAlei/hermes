@@ -3,6 +3,7 @@ import { BrowserWindow, ipcMain, Notification } from 'electron'
 import { createEventDeduper } from './event-dedupe'
 import { resolveNotificationAction } from './notification-actions'
 import type { createLinuxNotifications } from './notification-linux'
+import type { PopupNotification } from './notification-popup'
 import { createNotificationRegistry } from './notification-registry'
 import type { HermesNotification } from './notification-types'
 
@@ -10,6 +11,8 @@ interface NotificationHost {
   getMainWindow: () => BrowserWindow | null
   focusWindow: (window: BrowserWindow) => void
   platform?: NodeJS.Platform
+  /** Corner popup (notification-popup.ts); used for payloads marked `popup`. */
+  showPopup?: (popup: PopupNotification, onClick: () => void) => boolean
 }
 
 const flashingWindows = new WeakSet<BrowserWindow>()
@@ -33,7 +36,8 @@ export function requestAttention(window: BrowserWindow | null | undefined): void
 export function registerNativeNotifications({
   getMainWindow,
   focusWindow,
-  platform = process.platform
+  platform = process.platform,
+  showPopup
 }: NotificationHost): { dispose: () => void } {
   const dedupeIntervalMs = 1000
   const isDuplicateNotification = createEventDeduper(dedupeIntervalMs)
@@ -96,34 +100,61 @@ export function registerNativeNotifications({
       actions: actions.map(action => ({ type: 'button' as const, text: String(action?.text || '') }))
     }
 
+    const openTarget = () => {
+      const window = targetWindow()
+
+      if (!window || window.isDestroyed()) {
+        return
+      }
+
+      focusWindow(window)
+
+      const focusSessionId = payload?.focusSessionId || payload?.sessionId
+
+      if (focusSessionId) {
+        window.webContents.send('hermes:focus-session', focusSessionId)
+      }
+
+      if (payload?.activate || payload?.notifyId) {
+        window.webContents.send('hermes:notification-activate', {
+          activate: payload?.activate,
+          notifyId: window === sourceWindow ? payload?.notifyId : undefined,
+          tag: payload?.tag
+        })
+      }
+    }
+
+    if (payload?.popup && showPopup) {
+      const shown = showPopup(
+        {
+          body: options.body,
+          silent: options.silent,
+          title: options.title,
+          tone: payload.kind === 'turnError' ? 'error' : 'done'
+        },
+        openTarget
+      )
+
+      if (shown) {
+        requestAttention(targetWindow())
+        const delivery = Promise.resolve(true)
+        deliveries.set(key, delivery)
+        setTimeout(() => {
+          if (deliveries.get(key) === delivery) {
+            deliveries.delete(key)
+          }
+        }, dedupeIntervalMs).unref()
+
+        return delivery
+      }
+    }
+
     // Register the shared delivery promise synchronously before any async import so
     // concurrent peer renderers on the first Linux toast await the same outcome.
     const delivery = (async () => {
       const notification = isLinux ? (await getLinuxNotifications()).create(options) : new Notification(options)
 
-      notification.on('click', () => {
-        const window = targetWindow()
-
-        if (!window || window.isDestroyed()) {
-          return
-        }
-
-        focusWindow(window)
-
-        const focusSessionId = payload?.focusSessionId || payload?.sessionId
-
-        if (focusSessionId) {
-          window.webContents.send('hermes:focus-session', focusSessionId)
-        }
-
-        if (payload?.activate || payload?.notifyId) {
-          window.webContents.send('hermes:notification-activate', {
-            activate: payload?.activate,
-            notifyId: window === sourceWindow ? payload?.notifyId : undefined,
-            tag: payload?.tag
-          })
-        }
-      })
+      notification.on('click', openTarget)
       notification.on('action', (actionEvent, index) => {
         const window = targetWindow()
 

@@ -5,6 +5,8 @@ export const frNotifications = {
   enableAll: 'Activer les notifications',
   enableAllDesc: 'Désactivé coupe toutes les notifications ci-dessous.',
   focusedHint: 'Les alertes de fin ne se déclenchent que quand Hermes est en arrière-plan.',
+  popup: 'Popup dans le coin pour les tâches terminées',
+  popupDesc: 'Les réponses et tâches terminées glissent en bas à droite, au-dessus des autres apps, au lieu d\'une notification système. Cliquez pour ouvrir le chat.',
   kinds: {
     approval: {
       label: 'Approbation requise',

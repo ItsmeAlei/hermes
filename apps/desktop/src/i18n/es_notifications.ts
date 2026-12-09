@@ -5,6 +5,8 @@ export const esNotifications = {
   enableAll: 'Activar notificaciones',
   enableAllDesc: 'Desactivado silencia todas las notificaciones siguientes.',
   focusedHint: 'Los avisos de finalización solo se activan cuando Hermes está en segundo plano.',
+  popup: 'Ventana emergente en la esquina',
+  popupDesc: 'Las respuestas y tareas terminadas aparecen abajo a la derecha, sobre otras apps, en lugar de una notificación del sistema. Haz clic para abrir el chat.',
   kinds: {
     approval: {
       label: 'Se necesita aprobación',

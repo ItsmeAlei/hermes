@@ -174,3 +174,35 @@ it.each([
 
   expect(answer?.()).toBe(expected)
 })
+
+it('routes popup payloads to the corner popup and opens the chat from its click', async () => {
+  const source = windowStub()
+  host.fromWebContents.mockReturnValue(source)
+  const focusWindow = vi.fn()
+  const showPopup = vi.fn((_popup: unknown, _onClick: () => void) => true)
+  registerNativeNotifications({ getMainWindow: () => null, focusWindow, platform: 'win32', showPopup })
+
+  const notify = host.handle.mock.calls[0][1] as (
+    event: IpcMainInvokeEvent,
+    payload: HermesNotification
+  ) => Promise<boolean>
+
+  const event = { sender: source.webContents } as unknown as IpcMainInvokeEvent
+
+  expect(
+    await notify(event, { kind: 'turnError', popup: true, focusSessionId: 'stored', sessionId: 'rt', title: 'Failed' })
+  ).toBe(true)
+  expect(host.shown).toHaveLength(0)
+  expect(showPopup).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'Failed', tone: 'error' }),
+    expect.any(Function)
+  )
+  showPopup.mock.calls[0][1]()
+  expect(focusWindow).toHaveBeenCalledWith(source)
+  expect(source.webContents.send).toHaveBeenCalledWith('hermes:focus-session', 'stored')
+
+  // Unmarked payloads (approvals with buttons) stay OS toasts.
+  await notify(event, { kind: 'approval', sessionId: 'other', title: 'Approve?' })
+  expect(host.shown).toHaveLength(1)
+  expect(showPopup).toHaveBeenCalledTimes(1)
+})

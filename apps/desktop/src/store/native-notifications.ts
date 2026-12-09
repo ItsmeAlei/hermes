@@ -45,6 +45,8 @@ const ATTENTION_KINDS = new Set<NativeNotificationKind>(['approval', 'input'])
 
 export interface NativeNotificationPrefs {
   enabled: boolean
+  /** Finished turns/tasks show as the bottom-right corner popup instead of an OS toast (Desktop). */
+  popup: boolean
   kinds: Record<NativeNotificationKind, boolean>
 }
 
@@ -52,6 +54,7 @@ const STORAGE_KEY = 'hermes:native-notifications'
 
 const DEFAULT_PREFS: NativeNotificationPrefs = {
   enabled: true,
+  popup: true,
   kinds: {
     approval: true,
     backgroundDone: true,
@@ -85,7 +88,8 @@ function readPrefs(): NativeNotificationPrefs {
 
     return {
       enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_PREFS.enabled,
-      kinds
+      kinds,
+      popup: typeof parsed.popup === 'boolean' ? parsed.popup : DEFAULT_PREFS.popup
     }
   } catch {
     return DEFAULT_PREFS
@@ -103,6 +107,13 @@ export function setNativeNotifyEnabled(enabled: boolean) {
   recordFeatureToggle('native_notifications', $nativeNotifyPrefs.get().enabled, enabled)
   writePrefs({ ...$nativeNotifyPrefs.get(), enabled })
 }
+
+export function setNativeNotifyPopup(popup: boolean) {
+  writePrefs({ ...$nativeNotifyPrefs.get(), popup })
+}
+
+// Completion kinds that can use the corner popup; prompts with buttons stay OS toasts.
+const POPUP_KINDS = new Set<NativeNotificationKind>(['turnDone', 'turnError', 'backgroundDone'])
 
 export function setNativeNotifyKind(kind: NativeNotificationKind, on: boolean) {
   const prev = $nativeNotifyPrefs.get()
@@ -337,6 +348,7 @@ export function dispatchNativeNotification(input: NativeNotificationInput): bool
     icon: input.icon,
     kind: input.kind,
     notifyId: input.notifyId,
+    popup: POPUP_KINDS.has(input.kind) && $nativeNotifyPrefs.get().popup,
     sessionId: input.sessionId ?? undefined,
     // The app-sounds mute also silences OS notification sounds.
     silent: $hapticsMuted.get() || input.silent,
@@ -521,7 +533,7 @@ export async function sendTestNativeNotification(title: string, body: string): P
   }
 
   try {
-    return await bridge.notify({ body, kind: 'turnDone', title })
+    return await bridge.notify({ body, kind: 'turnDone', popup: $nativeNotifyPrefs.get().popup, title })
   } catch {
     return false
   }

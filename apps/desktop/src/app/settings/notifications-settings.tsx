@@ -24,7 +24,8 @@ import {
   NATIVE_NOTIFICATION_KINDS,
   sendTestNativeNotification,
   setNativeNotifyEnabled,
-  setNativeNotifyKind
+  setNativeNotifyKind,
+  setNativeNotifyPopup
 } from '@/store/native-notifications'
 import { notify } from '@/store/notifications'
 import { type PresenceInputAge, windowPresenceReporter } from '@/store/presence'
@@ -202,6 +203,16 @@ export function NotificationsSettings({ subpage }: NotificationsSettingsProps = 
         onChange={setNativeNotifyEnabled}
       />
 
+      {!hostHas('browserNotifications') && (
+        <ToggleRow
+          checked={prefs.enabled && prefs.popup}
+          description={copy.popupDesc}
+          disabled={!prefs.enabled}
+          id={settingElementId(SETTING_IDS.notifications.popup)}
+          label={copy.popup}
+          onChange={setNativeNotifyPopup}
+        />
+      )}
       {!redesign && hostHas('browserNotifications') && <BrowserPermissionRow />}
       {(redesign ? primaryKinds : NATIVE_NOTIFICATION_KINDS).map(renderKind)}
     </SettingsCard>

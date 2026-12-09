@@ -408,6 +408,7 @@ import { createNativeTokenCoordinatorDeps } from './native-token-coordinator-dep
 import { createNativeTokenCache, type NativeTokenStoreIo } from './native-token-store'
 import { execGit, killTimedGitChildren, setNoConsoleGitRoots } from './no-console-git'
 import { registerNativeNotifications } from './notification-ipc'
+import { createPopupNotifier } from './notification-popup'
 import { nousAuthHostRequest } from './nous-auth-host'
 import { connectionConfigUrls, createRemovedConnectionCookieCleaner } from './oauth-jar-removal'
 import { loginFlightKey, OauthLoginFlights } from './oauth-login-flights'
@@ -15459,9 +15460,11 @@ ipcMain.handle('hermes:ambient:claim', (_event: IpcMainInvokeEvent, key: unknown
   ownsAmbientCue(String(key ?? ''))
 )
 
+const popupNotifier = createPopupNotifier({ getIconPath: getAppIconPath })
 const nativeNotifications = registerNativeNotifications({
   getMainWindow: (): BrowserWindow | null => mainWindow,
-  focusWindow
+  focusWindow,
+  showPopup: popupNotifier.show
 })
 
 // Data-URL file load cap (composer attach + local previews). Main owns the
@@ -15879,6 +15882,7 @@ app.on('will-quit', () => {
   sshIsolatedKeepalives.stopAll()
   destroyKeepaliveAgents()
   nativeNotifications.dispose()
+  popupNotifier.dispose()
   quitFinalization.arm()
 })
 

@@ -393,6 +393,12 @@ export const SETTINGS_MANIFEST = {
       keywords: ['notifications', 'alerts', 'native', 'banner', 'mute', 'do not disturb'],
       copy: t => ({ label: t.settings.notifications.enableAll, description: t.settings.notifications.enableAllDesc })
     },
+    popup: {
+      subpage: 'alerts',
+      keywords: ['popup', 'corner', 'toast', 'steam', 'overlay', 'finished'],
+      available: () => Boolean(window.hermesDesktop?.notify) && !hostHas('browserNotifications'),
+      copy: t => ({ label: t.settings.notifications.popup, description: t.settings.notifications.popupDesc })
+    },
     ...Object.fromEntries(
       NATIVE_NOTIFICATION_KINDS.map(kind => [
         `kind-${kind}`,

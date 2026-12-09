@@ -5,6 +5,8 @@ export const zhNotifications = {
   enableAll: '启用通知',
   enableAllDesc: '关闭后静音下方所有通知。',
   focusedHint: '完成提醒仅在 Hermes 处于后台时触发。',
+  popup: '完成时右下角弹窗',
+  popupDesc: '完成的回复和任务会在右下角、其他应用之上滑出，替代系统通知。点击可打开对话。',
   kinds: {
     approval: {
       label: '需要批准',

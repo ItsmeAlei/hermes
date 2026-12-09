@@ -5,6 +5,8 @@ export const enNotifications = {
   enableAll: 'Enable notifications',
   enableAllDesc: 'Off silences every notification below.',
   focusedHint: "Completion alerts skip the chat you're looking at. Chats you sent from here alert wherever they finish.",
+  popup: 'Corner popup for finished tasks',
+  popupDesc: 'Finished turns and tasks slide up in the bottom-right corner, above other apps, instead of a Windows toast. Click it to open the chat.',
   kinds: {
     approval: {
       label: 'Approval needed',

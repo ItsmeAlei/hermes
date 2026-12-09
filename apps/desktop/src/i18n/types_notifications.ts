@@ -5,6 +5,8 @@ export interface NotificationSettingsTranslations {
   enableAll: string
   enableAllDesc: string
   focusedHint: string
+  popup: string
+  popupDesc: string
   kinds: Record<
     'approval' | 'backgroundDone' | 'credits' | 'inbox' | 'input' | 'plugin' | 'turnDone' | 'turnError',
     { label: string; description: string }

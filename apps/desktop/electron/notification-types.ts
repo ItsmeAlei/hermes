@@ -15,4 +15,6 @@ export interface HermesNotification {
   /** Renderer handle for onActivate / onAction callbacks. */
   notifyId?: string
   actions?: { id: string; text: string; activate?: string }[]
+  /** Show as the bottom-right corner popup instead of an OS toast (finished turns/tasks). */
+  popup?: boolean
 }
