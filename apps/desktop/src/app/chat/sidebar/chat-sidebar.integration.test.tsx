@@ -591,3 +591,49 @@ describe('ChatSidebar messaging owners', () => {
     expect(within(row('default-1')).queryByRole('img', { name: en.sidebar.row.ownedByProfile('default') })).toBeNull()
   })
 })
+
+describe('ChatSidebar flat Projects section', () => {
+  const project = {
+    id: 'p_demo',
+    label: 'demo',
+    path: '/repos/demo',
+    repos: [],
+    sessionCount: 1,
+    sessionIds: ['tile-one']
+  }
+
+  afterEach(() => {
+    cleanup()
+    $projectTree.set([])
+    $sessions.set([])
+  })
+
+  it('sits above Sessions and takes its sessions out of the Sessions list, like Pinned', () => {
+    $projectTree.set([project])
+    $sessions.set(sessionRows)
+
+    renderSidebar('/', 'chat')
+
+    const projectsLabel = screen.getByText('Projects')
+    const sessionsLabel = screen.getByText('Sessions')
+
+    expect(projectsLabel.compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The project row is a session drop target (session-drag.ts moves a dropped row there).
+    expect(window.document.querySelector('[data-sessions-project="p_demo"]')).toBeTruthy()
+    expect(screen.getByText('Tile two')).toBeTruthy()
+
+    for (const row of screen.queryAllByText('Tile one')) {
+      expect(row.closest('[data-sessions-project]')).toBeTruthy()
+    }
+  })
+
+  it('offers New project when there are no projects', () => {
+    $sessions.set(sessionRows)
+
+    renderSidebar('/', 'chat')
+
+    expect(screen.getByText('Projects')).toBeTruthy()
+    expect(window.document.querySelector('[data-new-project-row]')?.textContent).toContain(en.sidebar.projects.newButton)
+    expect(screen.getByText('Tile one')).toBeTruthy()
+  })
+})

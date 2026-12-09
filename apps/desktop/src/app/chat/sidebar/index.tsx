@@ -153,6 +153,7 @@ import { SidebarFilterMenu } from './filter-menu'
 import { buildGatewaySessionGroups, scopeGatewaySessionGroups, useGatewaySessionGroups } from './gateway-group-model'
 import { SidebarLoadMoreRow } from './load-more-row'
 import { navItemActive, NavItemTrailing, useSidebarNavItems } from './nav-items'
+import { SidebarNewProjectRow } from './new-project-row'
 import { orderByIds, reconcileOrderIds, resolveManualSessionOrderIds, sameIds } from './order'
 import { filterSessionsByProfileScope } from './profile-scope'
 import { ProfileRail } from './profile-switcher'
@@ -178,7 +179,6 @@ import {
   useGatewayProjectTree,
   useRepoWorktreeMap
 } from './projects'
-import { SidebarProjectsListSection } from './projects-list-section'
 import { WorktreeDialog } from './projects/worktree-dialog'
 import { searchResultToSession } from './search-result-to-session'
 import {
@@ -1192,6 +1192,33 @@ export function ChatSidebar({
 
   const realProjects = useMemo(() => projectModel.filter(node => !node.isNoProject), [projectModel])
 
+  // The flat view's Projects section works like Pinned: it sits above Sessions,
+  // each project row previews its own sessions, and a session dropped on a row
+  // moves there. A session it shows leaves the Sessions list, as a pin does.
+  const flatProjectsShown = !worktreeGroupingActive && !showArchived && !trimmedQuery
+  const realProjectIds = useMemo(() => new Set(realProjects.map(node => node.id)), [realProjects])
+
+  const isUnderFlatProject = useCallback(
+    (session: SessionInfo) => {
+      const id = sessionBucketId(session, projects, projectOwners)
+
+      return id !== null && realProjectIds.has(id)
+    },
+    [projects, projectOwners, realProjectIds]
+  )
+
+  const flatProjectPreviews = useMemo<Record<string, SessionInfo[]>>(
+    () =>
+      flatProjectsShown
+        ? overlayLivePreviews(realProjects, agentSessions, projects, showAllSessions ? Infinity : PROJECT_PREVIEW_COUNT, {
+            ownerKey,
+            removed: removedSessionIds,
+            rankIds: sortOrderIds
+          })
+        : {},
+    [flatProjectsShown, realProjects, agentSessions, projects, removedSessionIds, sortOrderIds, showAllSessions, ownerKey]
+  )
+
   // The section header must name what the section is showing. Grouped mode
   // reads "Projects" only while there IS a project switcher to show: a real
   // project row, or a tree still resolving (the loading state keeps the label
@@ -1313,9 +1340,13 @@ export function ChatSidebar({
   const connectionsRegistry = useStore($connectionsRegistry)
   const profileColors = useStore($profileColors)
 
-  // The flat Sessions list always shows ALL recent sessions; Projects is a
-  // parallel grouped view, not a filter on this one — nothing is hidden here.
-  const displayAgentSessions = agentSessions
+  // The flat Sessions list leaves out what the Projects section above it shows
+  // (see isUnderFlatProject), the way it leaves out pins. Grouped, archived and
+  // search views keep every session.
+  const displayAgentSessions = useMemo(
+    () => (flatProjectsShown ? agentSessions.filter(session => !isUnderFlatProject(session)) : agentSessions),
+    [flatProjectsShown, agentSessions, isUnderFlatProject]
+  )
 
   // Pagination is scope-aware. In "All profiles" mode it tracks the global
   // unified set; scoped to one profile it tracks that profile's own truncation
@@ -1713,6 +1744,43 @@ export function ChatSidebar({
               />
             )}
 
+            {flatProjectsShown && (
+              <SidebarSessionsSection
+                activeSessionId={activeSidebarSessionId}
+                contentClassName="flex flex-col gap-px rounded-lg pb-2 pt-1"
+                dndSensors={dndSensors}
+                emptyState={<SidebarNewProjectRow label={s.projects.newButton} onClick={openProjectCreate} />}
+                headerAction={
+                  <SidebarSectionAddButton
+                    ariaLabel={s.projects.newButton}
+                    onNewProjectDrag={{ onArm: placement => $newProjectDropPlacement.set(placement) }}
+                    onPlainClick={openProjectCreate}
+                  />
+                }
+                label={s.projects.sectionLabel}
+                onArchiveSession={onArchiveSession}
+                onBranchSession={onBranchSession}
+                onDeleteSession={onDeleteSession}
+                onEnterProject={onOpenProjectFromList}
+                onNewSessionInWorkspace={onNewSessionInWorkspace}
+                onNewSessionSplit={onNewSessionSplit}
+                onReorderProjects={showAllProfiles ? undefined : reorderProjects}
+                onResumeSession={onResumeSession}
+                onToggle={() => setSidebarProjectsOpen(!projectsListOpen)}
+                onTogglePin={pinSession}
+                onToggleUnread={toggleUnread}
+                open={projectsListOpen}
+                pinned={false}
+                projectOverview={realProjects}
+                projectOverviewHidden={overviewHidden}
+                projectOverviewPreviews={flatProjectPreviews}
+                projectsLoading={projectTreeLoading}
+                rootClassName="shrink-0 p-0 pb-1"
+                sessions={[]}
+                showProfileTags={showAllProfiles}
+              />
+            )}
+
             {!trimmedQuery && inProject && projectLoadFailed && <SidebarLoadErrorState onRetry={retryProject} />}
             {!trimmedQuery && (
               <SidebarSessionsSection
@@ -1909,20 +1977,6 @@ export function ChatSidebar({
                 )}
                 sessions={displayAgentSessions}
                 sortable={!showAllProfiles && agentSessions.length > 1}
-              />
-            )}
-
-            {/* Projects, right under Sessions: one row per real project. Grouped
-                mode already lists projects in the Sessions section above. */}
-            {!trimmedQuery && !worktreeGroupingActive && !showArchived && (
-              <SidebarProjectsListSection
-                emptyLabel={s.projects.newButton}
-                label={s.projects.sectionLabel}
-                onNewProject={openProjectCreate}
-                onOpenProject={onOpenProjectFromList}
-                onToggle={() => setSidebarProjectsOpen(!projectsListOpen)}
-                open={projectsListOpen}
-                projects={realProjects}
               />
             )}
 
