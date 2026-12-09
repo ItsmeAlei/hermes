@@ -192,6 +192,7 @@ import {
 import { buildSessionByAnyId, resolvePinnedSessions } from './session-index'
 import { SidebarSessionsSection, VIRTUALIZE_THRESHOLD } from './sessions-section'
 import { CONTEXT_SPLIT_KIT, SplitSubmenu } from './split-submenu'
+import { useConfiguredMessagingPlatforms } from './use-configured-messaging-platforms'
 import { useEnteredProjectSessions } from './use-entered-project-sessions'
 import { useServerSessionSearch } from './use-server-session-search'
 
@@ -1284,11 +1285,12 @@ export function ChatSidebar({
   // separately-fetched messaging slice by source, newest platform first, rows
   // within a platform by recency. Per-platform totals (when a "load more" has
   // resolved them) drive the count + whether more remain on disk.
-  const messagingGroups = useMemo<MessagingSection[]>(() => {
-    if (!visibleMessagingSessions.length) {
-      return []
-    }
+  const configuredPlatformIds = useConfiguredMessagingPlatforms(
+    profileScope === ALL_PROFILES ? undefined : messagingProfile,
+    gatewayReady
+  )
 
+  const messagingGroups = useMemo<MessagingSection[]>(() => {
     const bySource = new Map<string, SessionInfo[]>()
     // Rows this platform owns that the Pinned section is showing instead. The
     // backend's per-platform total counts them, so discount it or "load more"
@@ -1313,6 +1315,16 @@ export function ChatSidebar({
       bySource.set(sourceId, list)
     }
 
+    // A platform that is set up keeps its section with no chats in it (the
+    // last Telegram thread deleted, say); it sorts below the busy ones.
+    for (const sourceId of configuredPlatformIds) {
+      const id = normalizeSessionSource(sourceId)
+
+      if (id && !bySource.has(id)) {
+        bySource.set(id, [])
+      }
+    }
+
     return [...bySource.entries()]
       .map(([sourceId, list]) => {
         const ordered = [...list].sort((a, b) => sessionTime(b) - sessionTime(a))
@@ -1331,8 +1343,20 @@ export function ChatSidebar({
           total
         }
       })
-      .sort((a, b) => sessionTime(b.sessions[0]) - sessionTime(a.sessions[0]))
-  }, [visibleMessagingSessions, messagingPlatformTotals, messagingTruncated, isPinnedSession, messagingProfile])
+      .sort((a, b) => {
+        const at = a.sessions[0] ? sessionTime(a.sessions[0]) : 0
+        const bt = b.sessions[0] ? sessionTime(b.sessions[0]) : 0
+
+        return bt - at
+      })
+  }, [
+    visibleMessagingSessions,
+    configuredPlatformIds,
+    messagingPlatformTotals,
+    messagingTruncated,
+    isPinnedSession,
+    messagingProfile
+  ])
 
   // Recents and every messaging platform resolve owner groups the same way
   // ([connectionId, profile]), so a platform's groups line up with recents.
@@ -2042,7 +2066,9 @@ export function ChatSidebar({
                     activeSessionId={activeSidebarSessionId}
                     contentClassName={cn('flex max-h-56 flex-col gap-px pb-1.75', GROUP_BODY)}
                     embeddedGroups
-                    emptyState={null}
+                    emptyState={
+                      <div className="px-2 py-1 text-xs text-(--ui-text-tertiary)">{s.noSessions}</div>
+                    }
                     footer={
                       canRevealMore ? (
                         <SidebarLoadMoreRow
