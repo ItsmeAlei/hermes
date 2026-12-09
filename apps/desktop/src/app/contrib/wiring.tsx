@@ -97,6 +97,7 @@ import { requestComposerInsert } from '../chat/composer/focus'
 import { useComposerActions } from '../chat/hooks/use-composer-actions'
 import { openNewSessionTab as openNewSessionTabAction } from '../chat/new-session-tab'
 import { confirmDeleteSession } from '../chat/sidebar/confirm-delete-session'
+import { deleteKeyReaches } from '../chat/sidebar/delete-key-scope'
 import { CommandPalette } from '../command-palette'
 import { triggerAndRefreshCronJobs } from '../cron/cron-actions'
 import { useHeldPromptRun } from '../discovery/held-prompt-run'
@@ -1125,7 +1126,8 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   }, [archiveSession])
 
   // Delete the selected session (`session.delete`, bare Delete by default).
-  // Only while the chat view shows that session highlighted in the sidebar,
+  // Only while the chat view shows that session highlighted in the plain
+  // Sessions list (not under Pinned or Projects),
   // and never over a dialog or menu (including the delete confirm itself).
   const chatViewShown = currentView === 'chat'
 
@@ -1133,13 +1135,14 @@ export function ContribWiring({ children }: { children: ReactNode }) {
     const sessionId = $selectedStoredSessionId.get()
     const row = sessionId ? ownerLookupSessionRows().find(s => sessionMatchesStoredId(s, sessionId)) : undefined
 
-    if (!sessionId || !row || !chatViewShown || isFocusWithin(OVERLAY_SURFACE)) {
+    // Pinned and Projects rows are off limits: only the plain Sessions list.
+    if (!sessionId || !row || !chatViewShown || isFocusWithin(OVERLAY_SURFACE) || !deleteKeyReaches(row)) {
       return
     }
 
     void confirmDeleteSession({
       onDelete: () => removeSession(sessionId, row),
-      pinned: $pinnedSessionIds.get().includes(sessionPinId(row)),
+      pinned: false,
       sessionId,
       t: runtimeTranslations(),
       title: sessionTitle(row)
