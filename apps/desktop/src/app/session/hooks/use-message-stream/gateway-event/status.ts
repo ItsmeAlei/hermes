@@ -27,6 +27,7 @@ import { requestDesktopOnboarding } from '@/store/onboarding'
 import { flashPetActivity, setPetActivity } from '@/store/pet'
 import { clearAllPrompts } from '@/store/prompts'
 import { setTurnStartedAt } from '@/store/session'
+import { isRetryStatus, noteSessionRetry } from '@/store/task-roadblocks'
 import { clearActiveSessionTodos } from '@/store/todos'
 
 import type { GatewayEventContext } from './types'
@@ -121,6 +122,12 @@ export function handleStatusEvent(ctx: GatewayEventContext): boolean {
   } = deps
 
   if (event.type === 'status.update') {
+    // "...Retrying request..." holds this session's task ETA still for a moment (task-roadblocks).
+    // Stamped with the event's own time (epoch seconds), so a replayed old line is already stale.
+    if (sessionId && isRetryStatus(coerceGatewayText(payload?.text))) {
+      noteSessionRetry(sessionId, occurredAt * 1000)
+    }
+
     // `compacting`/`compacted` is auto-compaction's pair. Manual /compress
     // pins `compressing` and always clears it with `ready` (the `finally` in
     // methods_session._compress_live). Both spellings drive the same phase —

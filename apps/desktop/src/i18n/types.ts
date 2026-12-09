@@ -3213,6 +3213,21 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     timeLeft: (duration: string) => string
     /** Background group with no basis for an estimate: how long it has run. */
     runningFor: (duration: string) => string
+    /** A background run past its usual length: how long it has been going. */
+    overdueFor: (duration: string) => string
+    /** The background header: the session's name and its current task's ETA. */
+    sessionEta: (name: string, eta: string) => string
+    /** Stands in for the name of a session that has no title yet. */
+    sessionUntitled: string
+    /** Why the ETA is held back: the session is stuck on this. */
+    roadblock: {
+      approval: string
+      input: string
+      reconnecting: string
+      retrying: string
+      fallback: string
+      failed: string
+    }
     control: {
       goalActiveTurns: (turn: number, maxTurns: number) => string
       goalDoneTurns: (turns: number) => string

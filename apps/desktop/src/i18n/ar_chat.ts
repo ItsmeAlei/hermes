@@ -212,6 +212,17 @@ export const arChat = {
     exit: code => `خروج ${code}`,
     timeLeft: d => `متبقٍ ${d}`,
     runningFor: d => `قيد التشغيل منذ ${d}`,
+    overdueFor: d => `أطول من المعتاد · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'هذه الجلسة',
+    roadblock: {
+      approval: 'بانتظار الموافقة',
+      input: 'بانتظار إجابتك',
+      reconnecting: 'جارٍ إعادة الاتصال',
+      retrying: 'جارٍ إعادة المحاولة',
+      fallback: 'على نموذج احتياطي',
+      failed: 'فشلت خطوة'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `الجولة ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} جولات`,

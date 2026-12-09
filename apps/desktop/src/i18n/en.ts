@@ -3771,6 +3771,17 @@ export const en: Translations = {
     exit: code => `exit ${code}`,
     timeLeft: d => `${d} left`,
     runningFor: d => `running ${d}`,
+    overdueFor: d => `longer than usual · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'This session',
+    roadblock: {
+      approval: 'waiting for approval',
+      input: 'waiting for your answer',
+      reconnecting: 'reconnecting',
+      retrying: 'retrying',
+      fallback: 'on a fallback model',
+      failed: 'a step failed'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `Turn ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} turn${turns === 1 ? '' : 's'}`,

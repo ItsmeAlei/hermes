@@ -2754,6 +2754,17 @@ export const jaOverrides = {
     exit: code => `終了コード ${code}`,
     timeLeft: d => `残り ${d}`,
     runningFor: d => `実行中 ${d}`,
+    overdueFor: d => `いつもより長い · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'このセッション',
+    roadblock: {
+      approval: '承認待ち',
+      input: '回答待ち',
+      reconnecting: '再接続中',
+      retrying: '再試行中',
+      fallback: '代替モデルで実行中',
+      failed: 'ステップが失敗しました'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `ターン ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} ターン`,

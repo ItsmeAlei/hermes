@@ -4199,6 +4199,17 @@ export const deOverrides = {
     exit: code => `exit ${code}`,
     timeLeft: d => `noch ${d}`,
     runningFor: d => `läuft seit ${d}`,
+    overdueFor: d => `länger als üblich · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'Diese Sitzung',
+    roadblock: {
+      approval: 'wartet auf Freigabe',
+      input: 'wartet auf deine Antwort',
+      reconnecting: 'verbindet neu',
+      retrying: 'neuer Versuch',
+      fallback: 'auf Ersatzmodell',
+      failed: 'ein Schritt ist fehlgeschlagen'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `Runde ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} Runde${turns === 1 ? '' : 'n'}`,

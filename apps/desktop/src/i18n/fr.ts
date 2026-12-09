@@ -4207,6 +4207,17 @@ export const frOverrides = {
     exit: code => `sortie ${code}`,
     timeLeft: d => `encore ${d}`,
     runningFor: d => `en cours depuis ${d}`,
+    overdueFor: d => `plus long que d’habitude · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'Cette session',
+    roadblock: {
+      approval: 'en attente d’approbation',
+      input: 'en attente de votre réponse',
+      reconnecting: 'reconnexion',
+      retrying: 'nouvel essai',
+      fallback: 'sur un modèle de secours',
+      failed: 'une étape a échoué'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `Tour ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} tour${turns === 1 ? '' : 's'}`,

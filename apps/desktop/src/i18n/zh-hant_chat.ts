@@ -234,6 +234,17 @@ export const zhHantChat = {
     exit: code => `結束碼 ${code}`,
     timeLeft: d => `剩餘 ${d}`,
     runningFor: d => `已執行 ${d}`,
+    overdueFor: d => `比平常更久 · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: '目前工作階段',
+    roadblock: {
+      approval: '等待核准',
+      input: '等待你的回答',
+      reconnecting: '正在重新連線',
+      retrying: '正在重試',
+      fallback: '使用備用模型',
+      failed: '某個步驟失敗'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `第 ${turn}/${maxTurns} 輪`,
       goalDoneTurns: turns => `共 ${turns} 輪`,

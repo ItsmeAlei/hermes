@@ -46,14 +46,24 @@ describe('background ETA', () => {
     expect(backgroundEta([a, b, c], now, expected)).toEqual({ kind: 'elapsed', ms: 200_000 })
   })
 
-  it('falls back to elapsed once a run overruns its estimate, never negative', () => {
+  it('marks a run past its estimate overdue, never negative', () => {
     const now = 1_000_000
     const late = proc({ command: 'a', startedAt: now - 400_000 })
 
-    expect(backgroundEta([late], now, () => 300_000)).toEqual({ kind: 'elapsed', ms: 400_000 })
+    expect(backgroundEta([late], now, () => 300_000)).toEqual({ kind: 'overdue', ms: 400_000 })
     expect(backgroundEta([proc({ startedAt: now + 5_000 })], now, () => undefined)).toEqual({ kind: 'elapsed', ms: 0 })
     expect(backgroundEta([proc({})], now, () => 1)).toBeNull()
     expect(backgroundEta([proc({ state: 'done', startedAt: 1 })], now, () => undefined)).toBeNull()
+  })
+
+  it('holds the countdown still for time spent on a roadblock', () => {
+    const now = 1_000_000
+    const run = proc({ command: 'a', startedAt: now - 400_000 })
+
+    // 400s in, 300s expected, 150s of it stuck waiting: 50s left, not overdue.
+    expect(backgroundEta([run], now, () => 300_000, 150_000)).toEqual({ kind: 'remaining', ms: 50_000 })
+    // A pause longer than the run itself cannot push past the full estimate.
+    expect(backgroundEta([run], now, () => 300_000, 900_000)).toEqual({ kind: 'remaining', ms: 300_000 })
   })
 
   it('formats elapsed exactly and time left rounded up', () => {

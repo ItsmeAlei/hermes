@@ -3650,6 +3650,17 @@ export const zhOverrides = {
     exit: code => `退出码 ${code}`,
     timeLeft: d => `剩余 ${d}`,
     runningFor: d => `已运行 ${d}`,
+    overdueFor: d => `比平时更久 · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: '当前会话',
+    roadblock: {
+      approval: '等待批准',
+      input: '等待你的回答',
+      reconnecting: '正在重连',
+      retrying: '正在重试',
+      fallback: '使用备用模型',
+      failed: '某个步骤失败'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `第 ${turn}/${maxTurns} 轮`,
       goalDoneTurns: turns => `共 ${turns} 轮`,

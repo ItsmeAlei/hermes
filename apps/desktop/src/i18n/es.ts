@@ -4189,6 +4189,17 @@ export const esOverrides = {
     exit: code => `salida ${code}`,
     timeLeft: d => `quedan ${d}`,
     runningFor: d => `en curso ${d}`,
+    overdueFor: d => `más de lo habitual · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'Esta sesión',
+    roadblock: {
+      approval: 'esperando aprobación',
+      input: 'esperando tu respuesta',
+      reconnecting: 'reconectando',
+      retrying: 'reintentando',
+      fallback: 'en modelo de respaldo',
+      failed: 'un paso falló'
+    },
     control: {
       goalActiveTurns: (turn: number, maxTurns: number) => `Turno ${turn}/${maxTurns}`,
       goalDoneTurns: (turns: number) => `${turns} ${turns === 1 ? 'turno' : 'turnos'}`,

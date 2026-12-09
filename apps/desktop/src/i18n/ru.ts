@@ -2981,6 +2981,17 @@ export const ruOverrides = {
     exit: code => `exit ${code}`,
     timeLeft: d => `осталось ${d}`,
     runningFor: d => `идёт ${d}`,
+    overdueFor: d => `дольше обычного · ${d}`,
+    sessionEta: (name, eta) => `${name}: ${eta}`,
+    sessionUntitled: 'Этот сеанс',
+    roadblock: {
+      approval: 'ждёт одобрения',
+      input: 'ждёт вашего ответа',
+      reconnecting: 'переподключение',
+      retrying: 'повторная попытка',
+      fallback: 'на резервной модели',
+      failed: 'шаг завершился ошибкой'
+    },
     control: {
       goalActiveTurns: (turn, maxTurns) => `Ход ${turn}/${maxTurns}`,
       goalDoneTurns: turns => `${turns} ходов`,

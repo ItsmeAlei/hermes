@@ -78,22 +78,32 @@ export function expectedDurationMs(command: string): number | undefined {
   return valid.length > 0 ? median(valid) : undefined
 }
 
-export type BackgroundEta = { kind: 'elapsed'; ms: number } | { kind: 'remaining'; ms: number }
+export type BackgroundEta =
+  | { kind: 'elapsed'; ms: number }
+  | { kind: 'overdue'; ms: number }
+  | { kind: 'remaining'; ms: number }
 
 /**
  * One figure for the whole group: the longest time left when every running
- * process has an estimate it has not yet overrun, otherwise the longest
+ * process has an estimate it has not yet overrun. A run past its estimate is
+ * `overdue` and one with no basis reads `elapsed`; both carry the longest real
  * elapsed time. Null when nothing running carries a start time.
+ *
+ * `pausedMs` is time the session spent stuck on a roadblock (an approval, a
+ * reconnect, a retry): the countdown stands still for it, so the ETA moves
+ * later instead of running out while nothing could progress.
  */
 export function backgroundEta(
   items: readonly ComposerStatusItem[],
   now: number,
-  expected: (command: string) => number | undefined = expectedDurationMs
+  expected: (command: string) => number | undefined = expectedDurationMs,
+  pausedMs = 0
 ): BackgroundEta | null {
   const running = items.filter(item => item.type === 'background' && item.state === 'running')
   let longestRemaining = 0
   let longestElapsed: number | undefined
   let allEstimated = running.length > 0
+  let overdue = false
 
   for (const item of running) {
     const elapsed = item.startedAt === undefined ? undefined : Math.max(0, now - item.startedAt)
@@ -103,10 +113,20 @@ export function backgroundEta(
       longestElapsed = Math.max(longestElapsed ?? 0, elapsed)
     }
 
-    if (elapsed === undefined || total === undefined || total <= elapsed) {
+    if (elapsed === undefined || total === undefined) {
+      allEstimated = false
+
+      continue
+    }
+
+    // The pause can only hold back time this run has actually been running.
+    const counted = elapsed - Math.min(Math.max(0, pausedMs), elapsed)
+
+    if (total <= counted) {
+      overdue = true
       allEstimated = false
     } else {
-      longestRemaining = Math.max(longestRemaining, total - elapsed)
+      longestRemaining = Math.max(longestRemaining, total - counted)
     }
   }
 
@@ -114,7 +134,11 @@ export function backgroundEta(
     return { kind: 'remaining', ms: longestRemaining }
   }
 
-  return longestElapsed === undefined ? null : { kind: 'elapsed', ms: longestElapsed }
+  if (longestElapsed === undefined) {
+    return null
+  }
+
+  return { kind: overdue ? 'overdue' : 'elapsed', ms: longestElapsed }
 }
 
 const hoursMinutes = (totalMinutes: number) => {

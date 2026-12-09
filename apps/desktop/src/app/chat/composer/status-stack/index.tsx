@@ -39,7 +39,7 @@ import { openSessionInNewWindow } from '@/store/windows'
 
 import { useAnimationsDisabled } from '../portal/portal-placeholder'
 
-import { BackgroundEtaLabel } from './background-eta'
+import { SessionTaskEta } from './background-eta'
 import { buildVisibleGroups, durableStatusTarget, useDurableStatusItems } from './durable-status'
 import { PreviewStatusRow } from './preview-row'
 import { SessionControlSections } from './session-control'
@@ -297,13 +297,21 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
                 className="text-[0.8rem] leading-none text-muted-foreground/80"
                 spinner="braille"
               />
-            ) : group.type === 'background' ? (
-              <BackgroundEtaLabel items={group.items} />
             ) : undefined
           }
           defaultCollapsed={tasks.groupCollapsed(group.type)}
           icon={<Codicon className="text-muted-foreground/70" name={GROUP_ICON[group.type]} size="0.8rem" />}
-          label={groupLabel(group, t.statusStack)}
+          label={
+            group.type === 'background' ? (
+              <SessionTaskEta
+                items={group.items}
+                sessionId={actionSessionId ?? sessionId}
+                storedSessionId={durableId ?? storedSessionId}
+              />
+            ) : (
+              groupLabel(group, t.statusStack)
+            )
+          }
         >
           {group.items.map(item => (
             <StatusItemRow
