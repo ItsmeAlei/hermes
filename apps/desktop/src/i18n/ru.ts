@@ -3422,6 +3422,8 @@ export const ruOverrides = {
       auto: 'Авто',
       autoPicked: (level: string) => `Авто (${level})`,
       autoHint: 'Выбирает уровень для каждого сообщения по тому, насколько сложной выглядит задача',
+      autoOn: 'Авто: вкл.',
+      autoOnEffort: (level: string) => `Авто: вкл. · Уровень: ${level}`,
       minimal: 'Минимально',
       low: 'Низкое',
       medium: 'Среднее',

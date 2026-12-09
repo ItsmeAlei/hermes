@@ -3748,6 +3748,10 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       autoPicked: (level: string) => string
       /** Tooltip for the Auto row. */
       autoHint: string
+      /** Effort pill tooltip while Auto is on and its level is not known yet. */
+      autoOn: string
+      /** Effort pill tooltip while Auto is on, e.g. "Auto: On · Effort: High". */
+      autoOnEffort: (level: string) => string
       minimal: string
       low: string
       medium: string

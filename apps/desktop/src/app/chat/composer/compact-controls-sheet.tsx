@@ -20,7 +20,8 @@ import { reasoningEffortLabel } from '@/lib/reasoning-effort'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import { $approvalModes, type ApprovalMode } from '@/store/approval-mode'
-import { isAutoEffortRoute } from '@/store/auto-effort'
+import { $autoEffortPicks, autoEffortShownLevel, isSyncedAutoEffortRoute } from '@/store/auto-effort'
+import { $autoModelEnabled } from '@/store/auto-model'
 import { repoStatusForCwd } from '@/store/coding-status'
 import { $modelPresets } from '@/store/model-presets'
 import { $activeGatewayProfile } from '@/store/profile'
@@ -219,6 +220,7 @@ function resolveModelSummaryLabel({
 }
 
 function resolveEffortSummaryLabel({
+  autoLevel,
   autoOn,
   defaultEffort,
   model,
@@ -226,6 +228,7 @@ function resolveEffortSummaryLabel({
   reasoningEffortWire,
   reasoningPending
 }: {
+  autoLevel?: string
   autoOn: boolean
   defaultEffort: string
   model: ChatBarState['model']
@@ -238,7 +241,9 @@ function resolveEffortSummaryLabel({
   }
 
   if (autoOn) {
-    return reasoningEffortLabel(AUTO_EFFORT)
+    return autoLevel
+      ? `${reasoningEffortLabel(AUTO_EFFORT)} · ${reasoningEffortLabel(autoLevel)}`
+      : reasoningEffortLabel(AUTO_EFFORT)
   }
 
   if (reasoningPending) {
@@ -267,6 +272,8 @@ function useCompactControlsSummary({
   const reasoningPending = useStore(view.$reasoningEffortPending)
   const defaultEffort = useStore($defaultReasoningEffort)
   const modelPresets = useStore($modelPresets)
+  const autoPicks = useStore($autoEffortPicks)
+  const autoModelOn = useStore($autoModelEnabled)
   const modelSource = useStore($currentModelSource)
   const runtimeId = useStore(view.$runtimeId)
   const viewCwd = useStore(view.$cwd)
@@ -298,11 +305,18 @@ function useCompactControlsSummary({
     approvalLabel: approvalLabels[approvalMode],
     approvalMode,
     effortLabel: resolveEffortSummaryLabel({
-      autoOn: isAutoEffortRoute(
+      autoLevel: autoEffortShownLevel(
+        runtimeId ? autoPicks[runtimeId] : undefined,
+        reasoningEffort || defaultEffort || DEFAULT_REASONING_EFFORT,
+        reasoningPending
+      ),
+      // The same Auto test as the effort pill, so the folded summary never disagrees with it.
+      autoOn: isSyncedAutoEffortRoute(
         modelPresets,
         model.provider,
         model.model,
-        model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : []
+        model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : [],
+        autoModelOn
       ),
       defaultEffort,
       model,

@@ -329,6 +329,8 @@ export const zhHantChrome = {
       auto: '自動',
       autoPicked: (level: string) => `自動（${level}）`,
       autoHint: '依每則訊息的難度自動選擇推理強度',
+      autoOn: '自動：開',
+      autoOnEffort: (level: string) => `自動：開 · 推理強度：${level}`,
       minimal: '最小',
       low: '低',
       medium: '中',

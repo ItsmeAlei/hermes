@@ -66,18 +66,45 @@ afterEach(() => {
 describe('ReasoningPill on Auto', () => {
   const pill = () => screen.getByTestId('reasoning-pill')
 
-  it('reads Auto, with the level its latest message ran at in the label', () => {
+  it('shows the level its latest message ran at on the pill and in the tooltip', () => {
     $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'auto' } })
     $autoEffortPicks.set({ 'tile-runtime': 'xhigh' })
 
     render(
-      <SessionViewProvider value={tileView('xhigh')}>
+      // The pick wins over the session's reported level (another surface may have moved it).
+      <SessionViewProvider value={tileView('low')}>
         <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
       </SessionViewProvider>
     )
 
-    expect(pill().textContent).toBe('Auto')
-    expect(pill().getAttribute('aria-label')).toBe('Effort: Auto (Extra High)')
+    expect(pill().textContent).toBe('Auto · XHigh')
+    expect(pill().getAttribute('aria-label')).toBe('Auto: On · Effort: Extra High')
+  })
+
+  it("shows the session's current level before Auto has picked one this run", () => {
+    $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'auto' } })
+
+    render(
+      <SessionViewProvider value={tileView('high')}>
+        <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('Auto · High')
+    expect(pill().getAttribute('aria-label')).toBe('Auto: On · Effort: High')
+  })
+
+  it('falls back to the profile default when the session has no level of its own', () => {
+    $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'auto' } })
+    $defaultReasoningEffort.set('low')
+
+    render(
+      <SessionViewProvider value={tileView('')}>
+        <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('Auto · Low')
   })
 
   it('reads plain Auto before the first message, even while the session level is unknown', () => {
@@ -91,7 +118,7 @@ describe('ReasoningPill on Auto', () => {
     )
 
     expect(pill().textContent).toBe('Auto')
-    expect(pill().getAttribute('aria-label')).toBe('Effort: Auto')
+    expect(pill().getAttribute('aria-label')).toBe('Auto: On')
   })
 
   it('finds Auto saved under the catalog slug of an aliased provider', () => {
@@ -106,7 +133,7 @@ describe('ReasoningPill on Auto', () => {
       </SessionViewProvider>
     )
 
-    expect(pill().textContent).toBe('Auto')
+    expect(pill().textContent).toBe('Auto · High')
   })
 
   it('shows the level when the model is not on Auto', () => {

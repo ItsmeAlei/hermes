@@ -1,4 +1,9 @@
-import { type ModelOptionProvider, type ModelOptionsResult, type ReasoningEffort } from '@hermes/shared'
+import {
+  isReasoningEffort,
+  type ModelOptionProvider,
+  type ModelOptionsResult,
+  type ReasoningEffort
+} from '@hermes/shared'
 import { atom } from 'nanostores'
 
 import {
@@ -43,6 +48,23 @@ function nextEffortEpoch(sessionId: string): number {
   effortEpochBySession.set(sessionId, next)
 
   return next
+}
+
+/** The level to show beside Auto: what it picked for this chat's latest message,
+ *  else the level the session runs at now (what Auto last set, or starts from).
+ *  undefined while the session has not reported its level. */
+export function autoEffortShownLevel(
+  pick: ReasoningEffort | undefined,
+  sessionEffort: string,
+  pending = false
+): ReasoningEffort | undefined {
+  if (pick) {
+    return pick
+  }
+
+  const value = sessionEffort.trim().toLowerCase()
+
+  return !pending && isReasoningEffort(value) ? value : undefined
 }
 
 export function recordAutoEffortPick(sessionId: string, level: ReasoningEffort): void {

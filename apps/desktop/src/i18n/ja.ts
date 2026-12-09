@@ -3200,6 +3200,8 @@ export const jaOverrides = {
       auto: '自動',
       autoPicked: (level: string) => `自動（${level}）`,
       autoHint: 'メッセージごとに難しさを見て推論レベルを選びます',
+      autoOn: '自動: オン',
+      autoOnEffort: (level: string) => `自動: オン · 推論レベル: ${level}`,
       minimal: '最小',
       low: '低',
       medium: '中',

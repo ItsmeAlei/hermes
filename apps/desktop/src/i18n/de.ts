@@ -4766,6 +4766,8 @@ export const deOverrides = {
       auto: 'Auto',
       autoPicked: (level: string) => `Auto (${level})`,
       autoHint: 'Wählt den Aufwand für jede Nachricht danach, wie schwierig sie wirkt',
+      autoOn: 'Auto: An',
+      autoOnEffort: (level: string) => `Auto: An · Aufwand: ${level}`,
       minimal: 'Minimal',
       low: 'Niedrig',
       medium: 'Mittel',

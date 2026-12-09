@@ -4750,6 +4750,8 @@ export const esOverrides = {
       auto: 'Auto',
       autoPicked: (level: string) => `Auto (${level})`,
       autoHint: 'Elige el esfuerzo de cada mensaje según lo difícil que parezca',
+      autoOn: 'Auto: activado',
+      autoOnEffort: (level: string) => `Auto: activado · Esfuerzo: ${level}`,
       minimal: 'Mínimo',
       low: 'Bajo',
       medium: 'Medio',

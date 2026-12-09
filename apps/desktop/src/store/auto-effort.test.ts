@@ -8,6 +8,7 @@ import { queryClient } from '@/lib/query-client'
 import {
   $autoEffortPicks,
   applyAutoEffortForTurn,
+  autoEffortShownLevel,
   enterAutoEffort,
   isAutoEffortRoute,
   isSyncedAutoEffortRoute,
@@ -133,6 +134,24 @@ describe('isAutoEffortRoute', () => {
     expect(
       isAutoEffortRoute({ ...presets, 'custom:local::m': { effort: 'high' } }, 'custom:local', 'm', ['local'])
     ).toBe(false)
+  })
+})
+
+describe('autoEffortShownLevel', () => {
+  it("prefers this chat's latest pick", () => {
+    expect(autoEffortShownLevel('xhigh', 'low')).toBe('xhigh')
+    expect(autoEffortShownLevel('xhigh', '', true)).toBe('xhigh')
+  })
+
+  it("falls back to the session's reported level", () => {
+    expect(autoEffortShownLevel(undefined, 'High ')).toBe('high')
+  })
+
+  it('shows nothing while the level is unknown or not a level', () => {
+    expect(autoEffortShownLevel(undefined, 'high', true)).toBeUndefined()
+    expect(autoEffortShownLevel(undefined, '')).toBeUndefined()
+    expect(autoEffortShownLevel(undefined, 'none')).toBeUndefined()
+    expect(autoEffortShownLevel(undefined, 'auto')).toBeUndefined()
   })
 })
 

@@ -4774,6 +4774,8 @@ export const frOverrides = {
       auto: 'Auto',
       autoPicked: (level: string) => `Auto (${level})`,
       autoHint: 'Choisit l’effort de chaque message selon sa difficulté apparente',
+      autoOn: 'Auto : activé',
+      autoOnEffort: (level: string) => `Auto : activé · Effort : ${level}`,
       minimal: 'Minimal',
       low: 'Faible',
       medium: 'Moyen',

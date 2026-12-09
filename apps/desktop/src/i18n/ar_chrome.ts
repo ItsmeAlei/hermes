@@ -435,6 +435,8 @@ deleteDesc: title => `سيتم حذف «${title}» نهائيًا. لا يمكن
       auto: 'تلقائي',
       autoPicked: (level: string) => `تلقائي (${level})`,
       autoHint: 'يختار مستوى الجهد لكل رسالة حسب صعوبتها الظاهرة',
+      autoOn: 'تلقائي: مفعّل',
+      autoOnEffort: (level: string) => `تلقائي: مفعّل · الجهد: ${level}`,
       minimal: 'أدنى',
       low: 'منخفض',
       medium: 'متوسط',

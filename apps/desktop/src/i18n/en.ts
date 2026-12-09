@@ -4321,6 +4321,8 @@ export const en: Translations = {
       auto: 'Auto',
       autoPicked: (level: string) => `Auto (${level})`,
       autoHint: 'Picks the effort for each message from how hard it looks',
+      autoOn: 'Auto: On',
+      autoOnEffort: (level: string) => `Auto: On · Effort: ${level}`,
       minimal: 'Minimal',
       low: 'Low',
       medium: 'Medium',

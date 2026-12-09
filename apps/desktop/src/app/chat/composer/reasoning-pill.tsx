@@ -14,7 +14,7 @@ import { AUTO_EFFORT } from '@/lib/auto-effort'
 import { ChevronDown } from '@/lib/icons'
 import { reasoningEffortClamp, reasoningEffortLabel } from '@/lib/reasoning-effort'
 import { cn } from '@/lib/utils'
-import { $autoEffortPicks, isSyncedAutoEffortRoute } from '@/store/auto-effort'
+import { $autoEffortPicks, autoEffortShownLevel, isSyncedAutoEffortRoute } from '@/store/auto-effort'
 import { $autoModelEnabled } from '@/store/auto-model'
 import { $modelPresets } from '@/store/model-presets'
 import { $defaultReasoningEffort } from '@/store/session'
@@ -58,18 +58,28 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
   // distinct wire level the route does not have (#61634).
   const clamp = reasoningEffortClamp(effort, reasoningEffortWire)
 
-  // Auto shows as Auto; the level it picked for the latest message is in the tooltip.
+  // Auto shows with the level it runs at: picked for the latest message, else the
+  // session's current level ("Auto · High"; tooltip "Auto: On · Effort: High").
   const aliases =
     model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : []
   const autoOn = isSyncedAutoEffortRoute(modelPresets, model.provider, model.model, aliases, autoModelOn)
-  const autoPicked = autoOn && runtimeId ? autoPicks[runtimeId] : undefined
-  const label = autoOn ? reasoningEffortLabel(AUTO_EFFORT) : reasoningEffortLabel(effort, reasoningEffortWire)
+  const autoLevel = autoOn
+    ? autoEffortShownLevel(runtimeId ? autoPicks[runtimeId] : undefined, effort, pending)
+    : undefined
+
+  const label = autoOn
+    ? autoLevel
+      ? `${reasoningEffortLabel(AUTO_EFFORT)} · ${reasoningEffortLabel(autoLevel)}`
+      : reasoningEffortLabel(AUTO_EFFORT)
+    : reasoningEffortLabel(effort, reasoningEffortWire)
 
   // Until the session reports its own effort, the profile default is a guess
   // about to be replaced (#79807). Show the model pill's quiet loader instead.
   // Auto needs no session report to be shown: it is this window's pick.
   const title = autoOn
-    ? `${copy.effort}: ${autoPicked ? copy.autoPicked(copy[autoPicked]) : copy.auto}`
+    ? autoLevel
+      ? copy.autoOnEffort(copy[autoLevel])
+      : copy.autoOn
     : pending
       ? copy.effort
       : clamp

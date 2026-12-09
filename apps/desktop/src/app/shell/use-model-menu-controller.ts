@@ -15,7 +15,7 @@ import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { findCatalogProvider, modelOptionsQueryKey, requestModelOptions } from '@/lib/model-options'
 import { currentPickerSelection } from '@/lib/model-status-label'
-import { $autoEffortPicks, isSyncedAutoEffortRoute } from '@/store/auto-effort'
+import { $autoEffortPicks, autoEffortShownLevel, isSyncedAutoEffortRoute } from '@/store/auto-effort'
 import { $autoModelDetails, $autoModelEnabled, $autoModelPicks, setAutoModelEnabled } from '@/store/auto-model'
 import { $daybreakByProfile, daybreakKey, setDaybreak, syncDaybreak } from '@/store/daybreak'
 import {
@@ -280,7 +280,11 @@ export function useModelMenuController({
     // the level this surface's latest message ran at once one has been picked.
     autoEffort: {
       on: isSyncedAutoEffortRoute(modelPresets, optionsProvider, optionsModel, providerAliases, autoModelOn),
-      picked: activeSessionId ? autoEffortPicks[activeSessionId] : undefined
+      picked: autoEffortShownLevel(
+        activeSessionId ? autoEffortPicks[activeSessionId] : undefined,
+        currentReasoningEffort || defaultEffort,
+        currentReasoningEffortPending
+      )
     },
 
     // Auto model is chosen per send (store/auto-model.ts). A row pick goes through

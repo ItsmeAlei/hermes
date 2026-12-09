@@ -4167,6 +4167,8 @@ export const zhOverrides = {
       auto: '自动',
       autoPicked: (level: string) => `自动（${level}）`,
       autoHint: '根据每条消息的难度自动选择推理强度',
+      autoOn: '自动：开',
+      autoOnEffort: (level: string) => `自动：开 · 推理强度：${level}`,
       minimal: '最小',
       low: '低',
       medium: '中',
