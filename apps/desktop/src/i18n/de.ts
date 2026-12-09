@@ -4929,6 +4929,7 @@ export const deOverrides = {
       openModelPicker: 'Modell-Auswahl öffnen',
       modelPinned:
         'Von Ihnen angeheftet; neue Chats verwenden dieses Modell statt der Voreinstellung aus den Einstellungen',
+      modelFallbackFor: model => `Fallback für ${model}`,
       modelTitle: (provider, model) => `Modell · ${provider}: ${model}`,
       providerModelTitle: (provider, model) => `${provider} · ${model}`
     }

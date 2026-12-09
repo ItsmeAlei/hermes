@@ -548,6 +548,7 @@ deleteDesc: title => `سيتم حذف «${title}» نهائيًا. لا يمكن
       switchModel: 'تبديل النموذج',
       openModelPicker: 'فتح اختيار النموذج',
       modelPinned: 'النموذج مثبت',
+      modelFallbackFor: model => `بديل لـ ${model}`,
       modelTitle: (provider, model) => `${provider}: ${model}`,
       providerModelTitle: (provider, model) => `${provider}: ${model}`
     }

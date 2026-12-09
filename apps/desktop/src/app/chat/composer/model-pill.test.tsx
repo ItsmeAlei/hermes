@@ -180,6 +180,59 @@ describe('ModelPill per-surface model label', () => {
   })
 })
 
+// A provider fallback answering for the pick: the gateway keeps reporting the pick, so the pill
+// must name the fallback that is really serving (it read "Gemini 4 Neon" while DeepSeek replied).
+describe('ModelPill provider fallback', () => {
+  const fallbackView = (fallback: null | { model: string; primaryModel?: string; provider: string }): SessionView => ({
+    kind: 'tile',
+    $awaitingResponse: atom(false),
+    $busy: atom(true),
+    $cwd: atom(''),
+    $fallbackRoute: atom(fallback),
+    $fast: atom(false),
+    $lastVisibleIsUser: atom(false),
+    $messages: atom([]),
+    $messagesEmpty: atom(true),
+    $model: atom('ag/gemini-4-neon'),
+    $provider: atom('inferhub'),
+    $reasoningEffort: atom('high'),
+    $reasoningEffortPending: atom(false),
+    $reasoningEffortWire: atom(''),
+    $runtimeId: atom('runtime-1'),
+    $storedId: atom('stored-1'),
+    $transcriptStoredId: atom('stored-1'),
+    $turnStartedAt: atom<number | null>(null)
+  })
+
+  const renderPill = (view: SessionView) =>
+    render(
+      <SessionViewProvider value={view}>
+        <ModelPill
+          disabled={false}
+          model={modelState({ model: 'ag/gemini-4-neon', modelMenuContent: <div />, provider: 'inferhub' })}
+        />
+      </SessionViewProvider>
+    )
+
+  it('names the fallback model, not the pick, while the fallback serves', () => {
+    renderPill(fallbackView({ model: 'deepseek-v4-flash', primaryModel: 'ag/gemini-4-neon', provider: 'deepseek' }))
+
+    const pill = screen.getByTestId('model-pill')
+    expect(pill.textContent).toContain(formatModelPillLabel('deepseek-v4-flash'))
+    expect(pill.textContent).not.toMatch(/gemini/i)
+    expect(pill.getAttribute('aria-label')).toMatch(/deepseek-v4-flash/)
+    expect(pill.getAttribute('aria-label')).toMatch(/ag\/gemini-4-neon/)
+  })
+
+  it('names the pick when no fallback stands', () => {
+    renderPill(fallbackView(null))
+
+    const pill = screen.getByTestId('model-pill')
+    expect(pill.textContent).toContain(formatModelPillLabel('ag/gemini-4-neon'))
+    expect(pill.getAttribute('aria-label')).not.toMatch(/deepseek/)
+  })
+})
+
 // #49340: long model names ("DeepSeek V4 Flash · Med") were truncated with a
 // finite `max-w-*` cap even when the composer row had room to spare. The pill
 // now sizes to its content and only gives width back (shrink + min-w-0) under

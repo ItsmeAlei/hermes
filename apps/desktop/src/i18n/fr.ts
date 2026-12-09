@@ -4937,6 +4937,7 @@ export const frOverrides = {
       openModelPicker: 'Ouvrir le sélecteur de modèles',
       modelPinned:
         "épinglé par vous ; les nouvelles conversations l'utilisent au lieu de la valeur par défaut des paramètres",
+      modelFallbackFor: model => `secours pour ${model}`,
       modelTitle: (provider, model) => `Modèle · ${provider} : ${model}`,
       providerModelTitle: (provider, model) => `${provider} · ${model}`
     }

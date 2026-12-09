@@ -1,6 +1,7 @@
 import type * as React from 'react'
 
 import type { ChatMessage } from '@/lib/chat-messages'
+import type { FallbackRoute } from '@/lib/fallback-route'
 import type { Tiered } from '@/store/interface-mode'
 import type { SessionOwnerScope } from '@/store/session-request-router'
 import type { SessionMessage, UsageStats } from '@/types/hermes'
@@ -160,6 +161,9 @@ export interface ClientSessionState {
   cwd: string
   model: string
   provider: string
+  /** A provider fallback answering in place of `model` (the gateway keeps reporting the pick);
+   *  null/absent while the pick itself is serving. Display-only: picks and caps use `model`. */
+  fallbackRoute?: FallbackRoute | null
   revision?: number
   modelRevision?: number
   reasoningEffort: string

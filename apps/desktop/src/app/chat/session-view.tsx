@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react'
 
 import type { ClientSessionState } from '@/app/types'
 import type { ChatMessage } from '@/lib/chat-messages'
+import type { FallbackRoute } from '@/lib/fallback-route'
 import {
   $activeSessionId,
   $awaitingResponse,
@@ -62,6 +63,8 @@ export interface SessionView {
   $cwd: ReadableAtom<string>
   $model: ReadableAtom<string>
   $provider: ReadableAtom<string>
+  /** A provider fallback answering in place of `$model`, null while the pick serves. Display-only. */
+  $fallbackRoute?: ReadableAtom<FallbackRoute | null>
   $fast: ReadableAtom<boolean>
   $serviceTier?: ReadableAtom<string>
   $reasoningEffort: ReadableAtom<string>
@@ -131,6 +134,8 @@ export const PRIMARY_SESSION_VIEW: SessionView = {
   $messages: $primaryMessages,
   $messagesEmpty: computed($primaryMessages, messages => messages.length === 0),
   $model: primaryField<string>(state => state.model, $currentModel),
+  // A draft has no runtime, so nothing can be falling back for it.
+  $fallbackRoute: computed($primaryState, state => state?.fallbackRoute ?? null),
   $provider: primaryField<string>(state => state.provider, $currentProvider),
   $reasoningEffort: primaryField<string>(state => state.reasoningEffort, $currentReasoningEffort),
   $reasoningEffortPending: $primaryReasoningEffortPending,

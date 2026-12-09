@@ -175,6 +175,17 @@ function sessionInfoFieldsUnchanged(state: ClientSessionState, patch: SessionRun
   )
 }
 
+/** A reported model other than the session's pick ends a standing fallback: either a switch, or
+ *  the gateway now naming what is serving. A heartbeat that restates the pick keeps it, since the
+ *  fallback can outlive a turn (quota cooldown) and only the restore line says it ended. */
+function fallbackRouteEnded(state: ClientSessionState, patch: SessionRuntimeStatePatch): boolean {
+  if (!state.fallbackRoute || patch.model === undefined) {
+    return false
+  }
+
+  return patch.model !== state.model
+}
+
 /** Keep the runtime-state object when a heartbeat only restates cached fields.
  *  `$sessionStates` feeds every mounted session surface, so an equivalent spread
  *  re-renders them all at the heartbeat cadence. */
@@ -184,8 +195,10 @@ export function applySessionInfoStatePatch(
 ): ClientSessionState {
   const revision = monotonicRevision(state.revision, patch.revision)
   const modelRevision = monotonicRevision(state.modelRevision, patch.modelRevision)
+  const clearFallback = fallbackRouteEnded(state, patch)
 
   if (
+    !clearFallback &&
     revision === state.revision &&
     modelRevision === state.modelRevision &&
     sessionInfoFieldsUnchanged(state, patch)
@@ -196,6 +209,7 @@ export function applySessionInfoStatePatch(
   return {
     ...state,
     ...patch,
+    ...(clearFallback ? { fallbackRoute: null } : {}),
     ...(revision !== undefined ? { revision } : {}),
     ...(modelRevision !== undefined ? { modelRevision } : {})
   }

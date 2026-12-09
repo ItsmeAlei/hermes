@@ -365,6 +365,8 @@ function applyCommittedModelUpdate(
     return {
       ...state,
       model: nextModel,
+      // An explicit model change replaces whatever fallback was standing in for the old pick.
+      fallbackRoute: null,
       ...(nextProvider !== undefined ? { provider: nextProvider } : {}),
       ...(nextEffort !== undefined ? { reasoningEffort: nextEffort, reasoningEffortPending: false } : {}),
       ...(sliceRouteChanged ? { reasoningEffortWire: '' } : {}),

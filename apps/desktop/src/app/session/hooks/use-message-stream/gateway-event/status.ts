@@ -6,6 +6,7 @@ import { textPart } from '@/lib/chat-messages'
 import { coerceGatewayText } from '@/lib/chat-runtime'
 import { type ErrorSurface, parseErrorSurface } from '@/lib/error-surface'
 import { errorCardText } from '@/lib/error-surface-copy'
+import { isPrimaryRestoredStatus, parseFallbackSwitchRoute } from '@/lib/fallback-route'
 import { isProviderSetupErrorCode, isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
 import { markReviewArrival } from '@/lib/review-entrance'
 import {
@@ -194,15 +195,23 @@ export function handleStatusEvent(ctx: GatewayEventContext): boolean {
       void refreshBackgroundProcesses(sessionId)
     } else if (sessionId && payload?.kind === 'goal') {
       applyGoalStatusText(sessionId, coerceGatewayText(payload?.text))
+    } else if (sessionId && isPrimaryRestoredStatus(coerceGatewayText(payload?.text))) {
+      // The pick is serving again: the composer pill drops the fallback it was naming.
+      updateSessionState(sessionId, state => (state.fallbackRoute ? { ...state, fallbackRoute: null } : state))
     } else if (sessionId && isFallbackSwitchStatus(payload?.kind, coerceGatewayText(payload?.text))) {
       // A provider/model switch is durable: the TUI paints it on the status rail, but Desktop
       // used to swallow every non-compaction status.update, so the reply came from a different
       // model with no indication.
       const text = coerceGatewayText(payload?.text).trim()
 
+      // session.info keeps naming the pick during a fallback, so the switch line is the only
+      // place the serving model is said; the composer pill reads it from here.
+      const fallbackRoute = parseFallbackSwitchRoute(text)
+
       flushQueuedDeltas(sessionId)
       updateSessionState(sessionId, state => ({
         ...state,
+        ...(fallbackRoute ? { fallbackRoute } : {}),
         messages: [
           ...state.messages,
           {

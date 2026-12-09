@@ -3576,6 +3576,7 @@ export const ruOverrides = {
       switchModel: 'Сменить модель',
       openModelPicker: 'Открыть выбор модели',
       modelPinned: 'закреплено вами; новые чаты используют её вместо модели по умолчанию из настроек',
+      modelFallbackFor: model => `резервная для ${model}`,
       modelTitle: (provider, model) => `Модель · ${provider}: ${model}`,
       providerModelTitle: (provider, model) => `${provider} · ${model}`
     }

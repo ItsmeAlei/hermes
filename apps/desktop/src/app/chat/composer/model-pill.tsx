@@ -14,6 +14,7 @@ import { releaseTypingFocus } from '@/components/ui/keyboard-first'
 import { HOVERABLE_TIP_DELAY_MS, Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { contextBudgetLabel, contextPickBase } from '@/lib/context-variant'
+import type { FallbackRoute } from '@/lib/fallback-route'
 import { ChevronDown } from '@/lib/icons'
 import { formatModelPillLabel, providerDisplayName } from '@/lib/model-status-label'
 import { cn } from '@/lib/utils'
@@ -33,6 +34,7 @@ import type { ChatBarState } from './types'
 // truncates when the row is genuinely out of room (#49340) — not at an
 // arbitrary 160px.
 const UNKNOWN_TIER = atom('')
+const NO_FALLBACK = atom<FallbackRoute | null>(null)
 
 const PILL = cn(
   'h-(--composer-control-size) min-w-0 shrink gap-1 rounded-md px-2 text-xs font-normal',
@@ -65,8 +67,13 @@ export function ModelPill({
   // to the live SessionView atoms so a mid-flight session.info still paints.
   const viewModel = useStore(view.$model)
   const viewProvider = useStore(view.$provider)
-  const currentModel = model.model || viewModel
-  const currentProvider = model.provider || viewProvider
+  const pickedModel = model.model || viewModel
+  const pickedProvider = model.provider || viewProvider
+  // A provider fallback answering for the pick: name the model actually serving, not the pick the
+  // gateway keeps reporting (the user saw "Gemini" while every reply came from DeepSeek).
+  const fallbackRoute = useStore(view.$fallbackRoute ?? NO_FALLBACK)
+  const currentModel = fallbackRoute?.model || pickedModel
+  const currentProvider = fallbackRoute?.provider || pickedProvider
   const fastMode = useStore(view.$fast)
   const serviceTier = useStore(view.$serviceTier ?? UNKNOWN_TIER)
   const reasoningEffort = useStore(view.$reasoningEffort)
@@ -151,13 +158,14 @@ export function ModelPill({
     <ModelPillLabel
       compact={compact}
       currentModel={currentModel}
-      fastMode={fastMode}
+      // Fast/tier are the pick's policy; the fallback route does not inherit them.
+      fastMode={fallbackRoute ? false : fastMode}
       model={model}
       pillLabel={pillLabel}
       pinnedLabel={copy.modelPinned}
       pinnedOverride={pinnedOverride}
       runtimeId={runtimeId}
-      serviceTier={serviceTier}
+      serviceTier={fallbackRoute ? '' : serviceTier}
     />
   )
 
@@ -174,7 +182,11 @@ export function ModelPill({
     ? copy.modelTitle(providerDisplayName(currentProvider), currentModel || copy.modelNone)
     : copy.switchModel
 
-  const title = pinnedOverride ? `${baseTitle} — ${copy.modelPinned}` : baseTitle
+  const fallbackTitle = fallbackRoute
+    ? `${baseTitle} — ${copy.modelFallbackFor(fallbackRoute.primaryModel || pickedModel || copy.modelNone)}`
+    : baseTitle
+
+  const title = pinnedOverride ? `${fallbackTitle} — ${copy.modelPinned}` : fallbackTitle
 
   if (!model.modelMenuContent) {
     return (

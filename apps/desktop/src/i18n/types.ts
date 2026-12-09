@@ -3910,6 +3910,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       switchModel: string
       openModelPicker: string
       modelPinned: string
+      modelFallbackFor: (model: string) => string
       modelTitle: (provider: string, model: string) => string
       providerModelTitle: (provider: string, model: string) => string
     }
