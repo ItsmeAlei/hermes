@@ -232,9 +232,19 @@ function SubagentTree({ tree }: { tree: SubagentNode[] }) {
       return
     }
 
-    const id = window.setInterval(() => setNowMs(Date.now()), 500)
+    const tick = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        setNowMs(Date.now())
+      }
+    }
 
-    return () => window.clearInterval(id)
+    const id = window.setInterval(tick, 500)
+    document.addEventListener('visibilitychange', tick)
+
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [active, visible])
 
   if (tree.length === 0) {

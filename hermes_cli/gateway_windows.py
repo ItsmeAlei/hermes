@@ -1132,7 +1132,7 @@ def _confirm_gateway_stable(
 
 
 def _wait_for_gateway_ready(
-    timeout_s: float = 6.0, interval_s: float = 0.4, confirm_s: float = 2.0, all_profiles: bool = False,
+    timeout_s: float = 6.0, interval_s: float = 0.2, confirm_s: float = 2.0, all_profiles: bool = False,
     home: Path | None = None, pid_filter=None,
 ) -> list[int]:
     """Poll for a live gateway for up to ``timeout_s``; a first hit is provisional until the gateway
@@ -1943,7 +1943,7 @@ def stop() -> None:
         print("✗ No gateway was running")
 
 
-def _wait_for_gateway_absent(timeout_s: float = 30.0, interval_s: float = 0.5) -> bool:
+def _wait_for_gateway_absent(timeout_s: float = 30.0, interval_s: float = 0.2) -> bool:
     """Block until no gateway is detectable (authoritative ``get_running_pid()`` plus the strict
     ``_gateway_pids()`` scan) or the timeout elapses, so a relaunch never races a draining process."""
     from gateway.status import get_running_pid

@@ -1,4 +1,4 @@
-# windows.ps1 -- repo-owned Windows Desktop update hand-off.
+﻿# windows.ps1 -- repo-owned Windows Desktop update hand-off.
 #
 # WHY THIS EXISTS (the frozen-binary problem): the Desktop's Update button
 # used to hand off exclusively to the staged Tauri binary
@@ -281,12 +281,15 @@ $script:UiStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 # spike (Co-authored-by: teknium1), reshaped to the quiet update-surface
 # contract (#75895/#83634): loader, one title, one line, no dashboard.
 $script:UiState = [hashtable]::Synchronized(@{
-    status     = "running"      # running | done | manual | error
-    message    = $script:UiStage
-    percent    = 0              # whole-update completion, 0-100, never decreases
-    remaining  = $null          # projected seconds left; $null until there is a basis
-    clock      = $script:UiStopwatch
-    receipt    = $null
+    status        = "running"      # running | done | manual | error
+    message       = $script:UiStage
+    percent       = 0              # whole-update completion, 0-100, never decreases
+    remaining     = $null          # projected seconds left; $null until there is a basis
+    eta_text      = $null          # formatted ETA string matching strict Almost done rules
+    finalizing    = $false         # true only in Opening Hermes / >=97%
+    stage_overrun = $false         # true when current stage exceeded its calibrated estimate
+    clock         = $script:UiStopwatch
+    receipt       = $null
     acknowledged_receipt = $null
 })
 $script:UiServer = $null     # @{ Listener; Runspace; PowerShell; Port; BrowserProc; Profile }
@@ -385,12 +388,15 @@ function Start-UiServer([string]$HtmlPath) {
                     if ($request -match "^GET /progress HTTP/1\.[01]$") {
                         $elapsed = [Math]::Floor($State.clock.Elapsed.TotalSeconds)
                         $snapshot = @{
-                            status          = $State.status
-                            message         = $State.message
-                            percent         = $State.percent
+                            status            = $State.status
+                            message           = $State.message
+                            percent           = $State.percent
                             remaining_seconds = $State.remaining
-                            elapsed_seconds = $elapsed
-                            receipt         = $State.receipt
+                            eta_text          = $State.eta_text
+                            finalizing        = [bool]$State.finalizing
+                            stage_overrun     = [bool]$State.stage_overrun
+                            elapsed_seconds   = $elapsed
+                            receipt           = $State.receipt
                         } | ConvertTo-Json -Compress
                         Send-Response $stream "200 OK" "application/json; charset=utf-8" ([System.Text.Encoding]::UTF8.GetBytes($snapshot))
                     } elseif ($request -match "^POST /ack/([^ /?]+) HTTP/1\.[01]$") {
@@ -524,62 +530,170 @@ function Get-UiElapsedText {
     return "${minutes}m ${seconds}s elapsed"
 }
 
+function Format-UiRemainingDuration([double]$Seconds) {
+    $rounded = [int][Math]::Max(5, [Math]::Ceiling($Seconds / 5.0) * 5)
+    if ($rounded -lt 60) { return "~${rounded}s remaining" }
+    $mins = [int][Math]::Floor($rounded / 60)
+    $secs = $rounded % 60
+    if ($secs -eq 0) { return "~${mins}m remaining" }
+    return "~${mins}m ${secs}s remaining"
+}
+
 function Get-UiRemainingText {
     $r = $script:UiState.remaining
     if ($null -eq $r) { return $null }
-    if ($r -le 5) { return "Almost done" }
-    if ($r -lt 60) { return "About $([int]([Math]::Ceiling($r / 5) * 5))s left" }
-    if ($r -lt 90) { return "About 1 min left" }
-    return "About $([int][Math]::Round($r / 60)) min left"
+    $ellipsis = [char]0x2026
+    $isFinalizing = [bool]$script:UiState.finalizing -or $script:UiStage -ceq "Opening Hermes" -or $script:UiPercentExact -ge 97.0
+    $isOverrun = [bool]$script:UiState.stage_overrun
+    if ($isFinalizing) {
+        if ($r -le 10) { return "Almost done" }
+        return (Format-UiRemainingDuration ([double]$r))
+    }
+    if ($isOverrun -or $r -le 10) {
+        if ($script:UiStage -ceq "Restarting Hermes services") {
+            return "Finalizing$ellipsis"
+        }
+        return "Taking slightly longer than expected$ellipsis"
+    }
+    return (Format-UiRemainingDuration ([double]$r))
 }
 
 function Get-UiProgressLine {
     return "$script:UiStage`r`n$(Get-UiElapsedText)"
 }
 
-# ── Weighted completion ────────────────────────────────────────────────────
-# No step reports item counts through the stage file (pip, pnpm and the
-# builds are opaque here), so completion is weighted by stage. Each known
-# stage owns a band of the bar sized by how long it typically takes on
-# Windows: @(band start, band end, typical seconds). Inside a band the bar
-# eases toward the band end (1 - e^(-t/typical)): 63% of the band at the
-# typical time, still moving but never reaching the next stage's band when a
-# stage runs long. Skipped stages (an unchanged desktop build is reused) jump
-# forward; nothing ever moves the bar backwards. Only a finished update reads
-# 100%. Names match hermes_cli/update_stage.py publishers and this script's
-# own Publish-UiProgress calls, in the order a full update runs them.
+# -- Weighted completion + adaptive EMA calibration --------------------------
+# Calibrated to the accelerated pipeline so packaging and service restart hold
+# accurate weight instead of cramming into the final 1-2% or triggering
+# "Almost done" 40+ seconds early. Progress stays strictly monotonic and is
+# clamped inside the active stage's band ceiling until the next stage begins.
 $script:UiStageBands = @{
-    "Hermes will open once done."       = @(0, 2, 5)
+    "Hermes will open once done."       = @(0, 2, 2)
     "Testing quiet update"              = @(0, 90, 20)
-    "Waiting for Hermes to close"       = @(0, 3, 10)
-    "Updating code and dependencies"    = @(3, 6, 15)
-    "Downloading updates"               = @(6, 12, 30)
-    "Updating dependencies"             = @(12, 18, 45)
-    "Updating Python dependencies (PM)" = @(18, 28, 120)
-    "Updating Python dependencies"      = @(18, 28, 120)
-    "Building the apps"                 = @(28, 30, 10)
-    "Updating Node dependencies"        = @(30, 42, 150)
-    "Building the TUI"                  = @(42, 47, 60)
-    "Building the web UI"               = @(47, 55, 120)
-    "Building the desktop app"          = @(55, 84, 900)
-    "Packaging the desktop app"         = @(84, 92, 240)
-    "Building the Webapp"               = @(92, 95, 90)
-    "Restarting Hermes services"        = @(95, 98, 30)
-    "Rebuilding Desktop"                = @(84, 96, 900)
-    "Opening Hermes"                    = @(98, 99, 5)
+    "Waiting for Hermes to close"       = @(0, 4, 3)
+    "Updating code and dependencies"    = @(4, 8, 5)
+    "Downloading updates"               = @(8, 30, 35)
+    "Updating dependencies"             = @(30, 42, 15)
+    "Updating Python dependencies (PM)" = @(30, 46, 30)
+    "Updating Python dependencies"      = @(30, 46, 30)
+    "Building the apps"                 = @(46, 50, 4)
+    "Updating Node dependencies"        = @(50, 56, 8)
+    "Building the TUI"                  = @(56, 60, 15)
+    "Building the web UI"               = @(60, 66, 20)
+    "Building the desktop app"          = @(66, 78, 15)
+    "Patching the desktop app"          = @(78, 88, 5)
+    "Packaging the desktop app"         = @(78, 88, 60)
+    "Building the Webapp"               = @(88, 90, 15)
+    "Restarting Hermes services"        = @(88, 97, 15)
+    "Rebuilding Desktop"                = @(78, 95, 60)
+    "Opening Hermes"                    = @(97, 99, 3)
 }
 $script:UiBand = $script:UiStageBands["Hermes will open once done."]
 $script:UiHistory = $null
 $script:UiHistoryLoaded = $false
 $script:UiEtaAt = 0.0
 $script:UiEtaExact = $null
+$script:UiStageOverrun = $false
+$script:EtaCachePath = Join-Path $LogDir "desktop-update-eta-ema.json"
+$script:EtaAlpha = 0.35
+$script:CurrentRunStageDurations = @{}
+$script:ActiveStageName = $null
+$script:ActiveStageStartedAt = 0.0
+
+function Clamp-EtaSample([double]$Sample, [double]$Prior) {
+    if ($Prior -le 0.0) { return [Math]::Max(0.5, $Sample) }
+    $lo = [Math]::Max(0.5, $Prior * 0.25)
+    $hi = [Math]::Max($lo, $Prior * 3.0)
+    return [Math]::Min($hi, [Math]::Max($lo, $Sample))
+}
+
+function Record-CurrentStageDuration([double]$NowSeconds) {
+    if (-not $script:ActiveStageName) { return }
+    $dt = [Math]::Max(0.0, $NowSeconds - $script:ActiveStageStartedAt)
+    $prev = if ($script:CurrentRunStageDurations.ContainsKey($script:ActiveStageName)) { [double]$script:CurrentRunStageDurations[$script:ActiveStageName] } else { 0.0 }
+    $script:CurrentRunStageDurations[$script:ActiveStageName] = $prev + $dt
+}
+
+function Load-UpdateEtaCache {
+    try {
+        if (-not (Test-Path -LiteralPath $script:EtaCachePath)) { return $null }
+        $raw = [System.IO.File]::ReadAllText($script:EtaCachePath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        if (-not $raw -or $raw.schema -ne 1 -or -not $raw.stages) { return $null }
+        $mean = @{}
+        $meanPresent = @{}
+        foreach ($prop in $raw.stages.PSObject.Properties) {
+            $dur = [double]$prop.Value
+            if ($dur -le 0) { continue }
+            $pres = 1.0
+            if ($raw.presence -and $raw.presence.PSObject.Properties[$prop.Name]) {
+                $pres = [Math]::Min(1.0, [Math]::Max(0.0, [double]$raw.presence.($prop.Name)))
+            }
+            $meanPresent[$prop.Name] = $dur
+            $mean[$prop.Name] = $dur * $pres
+        }
+        if ($meanPresent.Count -eq 0) { return $null }
+        return @{ Mean = $mean; MeanPresent = $meanPresent }
+    } catch {
+        return $null
+    }
+}
+
+function Save-UpdateEtaCache {
+    if ($script:CurrentRunStageDurations.Count -eq 0) { return }
+    try {
+        $existing = Load-UpdateEtaCache
+        $stagesOut = @{}
+        $presenceOut = @{}
+        if ($existing) {
+            foreach ($k in $existing.MeanPresent.Keys) {
+                $stagesOut[$k] = [double]$existing.MeanPresent[$k]
+                $pres = if ($existing.Mean.ContainsKey($k) -and [double]$existing.MeanPresent[$k] -gt 0) {
+                    [double]$existing.Mean[$k] / [double]$existing.MeanPresent[$k]
+                } else { 1.0 }
+                $presenceOut[$k] = [Math]::Min(1.0, [Math]::Max(0.0, $pres))
+            }
+        }
+        $alpha = $script:EtaAlpha
+        $seen = @{}
+        foreach ($name in $script:CurrentRunStageDurations.Keys) {
+            $seen[$name] = $true
+            $sample = [double]$script:CurrentRunStageDurations[$name]
+            $band = $script:UiStageBands[$name]
+            $defaultPrior = if ($band) { [double]$band[2] } else { 15.0 }
+            $prior = if ($stagesOut.ContainsKey($name)) { [double]$stagesOut[$name] } else { $defaultPrior }
+            $clamped = Clamp-EtaSample $sample $prior
+            $stagesOut[$name] = if ($stagesOut.ContainsKey($name)) {
+                (1.0 - $alpha) * $prior + $alpha * $clamped
+            } else {
+                $clamped
+            }
+            $prevPres = if ($presenceOut.ContainsKey($name)) { [double]$presenceOut[$name] } else { 0.5 }
+            $presenceOut[$name] = (1.0 - $alpha) * $prevPres + $alpha * 1.0
+        }
+        foreach ($name in @($presenceOut.Keys)) {
+            if (-not $seen.ContainsKey($name)) {
+                $presenceOut[$name] = (1.0 - $alpha) * [double]$presenceOut[$name]
+            }
+        }
+        $payload = @{
+            schema = 1
+            stages = $stagesOut
+            presence = $presenceOut
+            updated_at = [DateTimeOffset]::UtcNow.ToString("o")
+        } | ConvertTo-Json -Compress -Depth 4
+        $tmp = "$($script:EtaCachePath).$PID.tmp"
+        [System.IO.File]::WriteAllText($tmp, $payload, (New-Object System.Text.UTF8Encoding $false))
+        if ([System.IO.File]::Exists($script:EtaCachePath)) {
+            [System.IO.File]::Replace($tmp, $script:EtaCachePath, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($tmp, $script:EtaCachePath)
+        }
+    } catch {}
+}
 
 function Read-UpdateStageHistory {
-    # The hand-off log already timestamps every relayed stage. The last three
-    # successful runs give each stage's duration on THIS machine, which beats
-    # any fixed weight (a reused desktop build takes seconds, a rebuilt one
-    # minutes). A run spans "running: python ... update" to
-    # "hermes update exit code: 0"; each stage lasts until the next one.
+    $cached = Load-UpdateEtaCache
+    if ($cached) { return $cached }
     $runs = New-Object System.Collections.ArrayList
     try { $lines = Get-Content -LiteralPath $LogPath -Tail 5000 -ErrorAction Stop } catch { return $null }
     $current = $null
@@ -603,39 +717,82 @@ function Read-UpdateStageHistory {
             $current = $null
         }
     }
-    $recent = @($runs | Select-Object -Last 3)
+    $recent = @($runs | Select-Object -Last 8)
     if ($recent.Count -eq 0) { return $null }
-    # Mean: a stage a run skipped counts as 0s there (what to expect of a
-    # stage still ahead). MeanPresent: only runs that had it (what to expect
-    # of a stage already running).
-    $mean = @{}
+    $alpha = $script:EtaAlpha
     $meanPresent = @{}
-    foreach ($name in @($recent | ForEach-Object { $_.Keys } | Sort-Object -Unique)) {
-        $had = @($recent | Where-Object { $_.ContainsKey($name) } | ForEach-Object { $_[$name] })
-        $sum = ($had | Measure-Object -Sum).Sum
-        $mean[$name] = $sum / $recent.Count
-        $meanPresent[$name] = $sum / $had.Count
+    $presence = @{}
+    foreach ($run in $recent) {
+        $allNames = @($meanPresent.Keys) + @($run.Keys) | Sort-Object -Unique
+        foreach ($name in $allNames) {
+            if ($run.ContainsKey($name)) {
+                $band = $script:UiStageBands[$name]
+                $defaultPrior = if ($band) { [double]$band[2] } else { 15.0 }
+                $prior = if ($meanPresent.ContainsKey($name)) { [double]$meanPresent[$name] } else { $defaultPrior }
+                $clamped = Clamp-EtaSample ([double]$run[$name]) $prior
+                $meanPresent[$name] = if ($meanPresent.ContainsKey($name)) {
+                    (1.0 - $alpha) * $prior + $alpha * $clamped
+                } else {
+                    $clamped
+                }
+                $prevP = if ($presence.ContainsKey($name)) { [double]$presence[$name] } else { 0.5 }
+                $presence[$name] = (1.0 - $alpha) * $prevP + $alpha * 1.0
+            } elseif ($presence.ContainsKey($name)) {
+                $presence[$name] = (1.0 - $alpha) * [double]$presence[$name]
+            }
+        }
+    }
+    $mean = @{}
+    foreach ($name in $meanPresent.Keys) {
+        $p = if ($presence.ContainsKey($name)) { [double]$presence[$name] } else { 1.0 }
+        $mean[$name] = [double]$meanPresent[$name] * $p
     }
     return @{ Mean = $mean; MeanPresent = $meanPresent }
 }
 
 function Get-UiRawRemaining([double]$Elapsed) {
-    if (-not $script:UiHistory) {
-        # No history: extrapolate the weighted bar's pace once it has one.
-        if ($Elapsed -lt 15 -or $script:UiPercentExact -lt 5) { return $null }
-        return $Elapsed * (100 - $script:UiPercentExact) / $script:UiPercentExact
-    }
     $band = $script:UiStageBands[$script:UiStage]
-    # An unknown stage ("Retrying update") may redo everything: all known stages are still ahead.
-    $currentStart = if ($band) { $band[0] } else { -1 }
+    $currentStart = if ($band) { [double]$band[0] } else { -1.0 }
     $inStage = [Math]::Max(0.0, $Elapsed - $script:UiBandStartedAt)
-    $expected = if ($script:UiHistory.MeanPresent.ContainsKey($script:UiStage)) { $script:UiHistory.MeanPresent[$script:UiStage] } elseif ($band) { $band[2] } else { 0.0 }
-    $remaining = [Math]::Max(0.0, $expected - $inStage)
-    foreach ($name in $script:UiHistory.Mean.Keys) {
-        $later = $script:UiStageBands[$name]
-        if ($later -and $later[0] -gt $currentStart -and $name -ne $script:UiStage) { $remaining += $script:UiHistory.Mean[$name] }
+    $defaultExpected = if ($band) { [double]$band[2] } else { 15.0 }
+    $expected = if ($script:UiHistory -and $script:UiHistory.MeanPresent.ContainsKey($script:UiStage)) {
+        [double]$script:UiHistory.MeanPresent[$script:UiStage]
+    } else {
+        $defaultExpected
     }
-    return $remaining
+    $expected = [Math]::Max(1.0, $expected)
+
+    if ($inStage -le $expected) {
+        $script:UiStageOverrun = $false
+        $remaining = $expected - $inStage
+    } else {
+        $script:UiStageOverrun = $true
+        $over = $inStage - $expected
+        $tailScale = [Math]::Max(15.0, $expected)
+        $remaining = [Math]::Max(5.0, $expected * 0.25 * [Math]::Exp(-$over / $tailScale))
+    }
+
+    if ($script:UiHistory) {
+        $sawPatchOrPack = ($script:UiStage -ceq "Patching the desktop app" -or $script:UiStage -ceq "Packaging the desktop app")
+        foreach ($name in $script:UiHistory.Mean.Keys) {
+            if ($name -eq $script:UiStage) { continue }
+            if ($sawPatchOrPack -and ($name -ceq "Patching the desktop app" -or $name -ceq "Packaging the desktop app")) { continue }
+            $later = $script:UiStageBands[$name]
+            if ($later -and [double]$later[0] -gt $currentStart) {
+                $remaining += [double]$script:UiHistory.Mean[$name]
+            }
+        }
+    } else {
+        $futureDefaults = @("Downloading updates", "Updating dependencies", "Building the desktop app", "Patching the desktop app", "Restarting Hermes services", "Opening Hermes")
+        foreach ($name in $futureDefaults) {
+            if ($name -eq $script:UiStage) { continue }
+            $later = $script:UiStageBands[$name]
+            if ($later -and [double]$later[0] -gt $currentStart) {
+                $remaining += [double]$later[2] * 0.65
+            }
+        }
+    }
+    return [Math]::Max(0.0, $remaining)
 }
 $script:UiBandStartedAt = 0.0
 $script:UiPercentExact = 0.0
@@ -645,52 +802,70 @@ function Set-UiStageBand([string]$Message) {
         $script:UiHistoryLoaded = $true
         try { $script:UiHistory = Read-UpdateStageHistory } catch { $script:UiHistory = $null }
     }
+    $now = $script:UiStopwatch.Elapsed.TotalSeconds
+    Record-CurrentStageDuration $now
+    $script:ActiveStageName = $Message
+    $script:ActiveStageStartedAt = $now
+    $script:UiStageOverrun = $false
+
     $floor = $script:UiPercentExact
     $band = $script:UiStageBands[$Message]
     if ($band) {
         $start = [Math]::Max([double]$band[0], $floor)
         $end = [double]$band[1]
-        $typical = [double]$band[2]
+        $typical = if ($script:UiHistory -and $script:UiHistory.MeanPresent.ContainsKey($Message)) {
+            [Math]::Max(1.0, [double]$script:UiHistory.MeanPresent[$Message])
+        } else {
+            [Math]::Max(1.0, [double]$band[2])
+        }
     } else {
-        # Unknown stage ("Retrying update", a newer backend's stage): creep a
-        # quarter of the way toward the last pre-finish point.
         $start = $floor
-        $end = $floor + (98 - $floor) * 0.25
-        $typical = 60.0
+        $end = $floor + (96.0 - $floor) * 0.25
+        $typical = 45.0
     }
     if ($end -lt $start) { $end = $start }
     $script:UiBand = @($start, $end, $typical)
-    $script:UiBandStartedAt = $script:UiStopwatch.Elapsed.TotalSeconds
+    $script:UiBandStartedAt = $now
     Update-UiPercent
 }
 
 function Update-UiPercent {
     if ($script:UiState.status -ne "running") { return }
     $start, $end, $typical = $script:UiBand
-    $t = [Math]::Max(0.0, $script:UiStopwatch.Elapsed.TotalSeconds - $script:UiBandStartedAt)
-    $exact = $start + ($end - $start) * (1 - [Math]::Exp(-$t / $typical))
     $now = $script:UiStopwatch.Elapsed.TotalSeconds
+    $t = [Math]::Max(0.0, $now - $script:UiBandStartedAt)
+    # Asymptotic easing bounded strictly within [$start, $end] so heavy stages
+    # like Packaging (78-88%) never jump prematurely to 99%.
+    $exact = $start + ($end - $start) * (1.0 - [Math]::Exp(-1.35 * $t / [Math]::Max(1.0, $typical)))
     $raw = Get-UiRawRemaining $now
-    # With history the bar is time-based, so it and the time left agree.
-    if ($script:UiHistory -and $null -ne $raw -and ($now + $raw) -gt 0) { $exact = 100 * $now / ($now + $raw) }
-    if ($exact -gt $script:UiPercentExact) { $script:UiPercentExact = [Math]::Min(99.0, $exact) }
+
+    if ($exact -gt $script:UiPercentExact) {
+        $script:UiPercentExact = [Math]::Min($end, [Math]::Min(99.0, $exact))
+    }
     $percent = [int][Math]::Floor($script:UiPercentExact)
     $script:UiState.percent = $percent
-    # Time left only counts down: at least as fast as the clock, at most
-    # twice as fast when a stage beat its estimate, never back up. A run past
-    # its estimate reaches 0 and reads "Almost done".
+
+    $isFinalizing = ($script:UiStage -ceq "Opening Hermes") -or ($percent -ge 97)
+    $script:UiState.finalizing = $isFinalizing
+    $script:UiState.stage_overrun = $script:UiStageOverrun
+
     if ($null -ne $raw) {
         $shown = $script:UiEtaExact
         if ($null -eq $shown) {
             $shown = $raw
         } else {
             $dt = [Math]::Max(0.0, $now - $script:UiEtaAt)
-            $shown = [Math]::Min([double]$shown - $dt, [Math]::Max($raw, [double]$shown - 2 * $dt))
+            if ($raw -gt $shown) {
+                $shown = $shown + [Math]::Min($raw - $shown, [Math]::Max(1.0, ($raw - $shown) * 0.35))
+            } else {
+                $shown = [Math]::Max($raw, $shown - [Math]::Max($dt, ($shown - $raw) * 0.35))
+            }
         }
         $script:UiEtaExact = [Math]::Max(0.0, $shown)
         $script:UiState.remaining = [int][Math]::Round($script:UiEtaExact)
         $script:UiEtaAt = $now
     }
+    $script:UiState.eta_text = Get-UiRemainingText
     if ($script:Ui -and $script:Ui.Fill) {
         try {
             $script:Ui.Fill.Width = [int][Math]::Round($script:Ui.Bar.ClientSize.Width * $percent / 100)
@@ -759,6 +934,8 @@ function Show-ProgressWindow {
                 return
             } catch {
                 try { $server.Listener.Stop() } catch {}
+                try { $server.PowerShell.Stop() } catch {}
+                try { $server.Runspace.Close() } catch {}
                 # fall through to WinForms
             }
         }
@@ -768,8 +945,6 @@ function Show-ProgressWindow {
         Add-Type -AssemblyName System.Windows.Forms | Out-Null
         Add-Type -AssemblyName System.Drawing | Out-Null
         $light = Get-AppsUseLightTheme
-        # Dark seeds are the settled installer palette: neutral charcoal,
-        # never brand blue.
         if ($light) {
             $back = [System.Drawing.Color]::White
             $fore = [System.Drawing.ColorTranslator]::FromHtml("#1A1A1A")
@@ -777,14 +952,15 @@ function Show-ProgressWindow {
             $track = [System.Drawing.ColorTranslator]::FromHtml("#E5E5E5")
             $green = [System.Drawing.ColorTranslator]::FromHtml("#1F8A65")   # desktop --ui-green (light)
         } else {
-            $back = [System.Drawing.ColorTranslator]::FromHtml("#232323")
-            $fore = [System.Drawing.ColorTranslator]::FromHtml("#F5F5F5")
-            $mute = [System.Drawing.ColorTranslator]::FromHtml("#A8A8A8")
-            $track = [System.Drawing.ColorTranslator]::FromHtml("#3A3A3A")
+            $back = [System.Drawing.ColorTranslator]::FromHtml("#1E1E1E")
+            $fore = [System.Drawing.ColorTranslator]::FromHtml("#E5E5E5")
+            $mute = [System.Drawing.ColorTranslator]::FromHtml("#8C8C8C")
+            $track = [System.Drawing.ColorTranslator]::FromHtml("#343434")
             $green = [System.Drawing.ColorTranslator]::FromHtml("#55A583")   # desktop --ui-green (dark)
         }
         $form = New-Object System.Windows.Forms.Form
         $form.Text = "Hermes"
+        $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
         $form.FormBorderStyle = "FixedSingle"
         $form.MaximizeBox = $false
         $form.MinimizeBox = $false
@@ -793,12 +969,38 @@ function Show-ProgressWindow {
         $form.StartPosition = "CenterScreen"
         $form.BackColor = $back
 
-        # Determinate bar drawn from two panels: the themed ProgressBar
-        # ignores BackColor/ForeColor, and its Marquee only animates while
-        # this thread pumps messages, so it sat empty through long steps.
+        # Centered transparent Aleiapps emblem (golden circle + upper-right cutout dot)
+        $logo = New-Object System.Windows.Forms.Panel
+        $logo.BackColor = $back
+        $logo.SetBounds(108, 22, 64, 64)
+        $logo.Add_Paint({
+            param($sender, $e)
+            $g = $e.Graphics
+            $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $rect = New-Object System.Drawing.RectangleF(6, 6, 52, 52)
+            $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+                $rect,
+                [System.Drawing.ColorTranslator]::FromHtml("#FCE26E"),
+                [System.Drawing.ColorTranslator]::FromHtml("#D99B10"),
+                [System.Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal
+            )
+            try {
+                $g.FillEllipse($grad, $rect)
+            } finally {
+                $grad.Dispose()
+            }
+            $dotBrush = New-Object System.Drawing.SolidBrush($back)
+            try {
+                $g.FillEllipse($dotBrush, [float]37.5, [float]16.5, [float]9.2, [float]9.2)
+            } finally {
+                $dotBrush.Dispose()
+            }
+        })
+
+        # Determinate bar drawn from two panels
         $bar = New-Object System.Windows.Forms.Panel
         $bar.BackColor = $track
-        $bar.SetBounds(60, 120, 160, 6)
+        $bar.SetBounds(56, 104, 168, 6)
         $fill = New-Object System.Windows.Forms.Panel
         $fill.BackColor = $green
         $fill.SetBounds(0, 0, 0, 6)
@@ -808,32 +1010,38 @@ function Show-ProgressWindow {
         $percentLabel.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9)
         $percentLabel.ForeColor = $green
         $percentLabel.TextAlign = "MiddleCenter"
-        $percentLabel.SetBounds(60, 130, 160, 20)
+        $percentLabel.SetBounds(56, 114, 168, 20)
         $title = New-Object System.Windows.Forms.Label
         $title.Text = "Updating Hermes"
         $title.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 12)
         $title.ForeColor = $fore
         $title.TextAlign = "MiddleCenter"
-        $title.SetBounds(16, 156, 248, 28)
+        $title.SetBounds(16, 140, 248, 26)
         $sub = New-Object System.Windows.Forms.Label
         $sub.Text = Get-UiProgressLine
         $sub.Font = New-Object System.Drawing.Font("Segoe UI", 9)
         $sub.ForeColor = $mute
         $sub.TextAlign = "TopCenter"
-        $sub.SetBounds(24, 190, 232, 32)
-        # Time left is its own group: the same ~14px of air above it that
-        # separates the title from the stage line.
+        $sub.SetBounds(20, 170, 240, 36)
         $eta = New-Object System.Windows.Forms.Label
         $eta.Text = Get-UiRemainingText
         $eta.Font = $sub.Font
         $eta.ForeColor = $mute
         $eta.TextAlign = "TopCenter"
-        $eta.SetBounds(24, 236, 232, 18)
+        $eta.SetBounds(20, 210, 240, 34)
+        $attribution = New-Object System.Windows.Forms.Label
+        $attribution.Text = "Developed by Aleiapps LLC"
+        $attribution.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+        $attribution.ForeColor = $mute
+        $attribution.TextAlign = "MiddleCenter"
+        $attribution.SetBounds(16, 282, 248, 20)
+        $form.Controls.Add($logo)
         $form.Controls.Add($bar)
         $form.Controls.Add($percentLabel)
         $form.Controls.Add($title)
         $form.Controls.Add($sub)
         $form.Controls.Add($eta)
+        $form.Controls.Add($attribution)
         $form.Show()
         # `cmd start /b` spawned us backgrounded, so the card comes up
         # behind everything without one explicit activation. Claim it ONCE
@@ -886,7 +1094,7 @@ function Show-ErrorFinale([string]$Message) {
         $ui.Sub.Text = "Run `"hermes debug share`" in a terminal to send a report."
         $close = New-Object System.Windows.Forms.Button
         $close.Text = "Close"
-        $close.SetBounds(100, 252, 80, 28)
+        $close.SetBounds(100, 244, 80, 28)
         $close.FlatStyle = "Flat"
         $close.ForeColor = $ui.Title.ForeColor
         $script:ErrorDismissed = $false
@@ -930,7 +1138,7 @@ function Show-ManualFinale([string]$Message) {
         $ui.Sub.Text = $Message
         $close = New-Object System.Windows.Forms.Button
         $close.Text = "Close"
-        $close.SetBounds(100, 252, 80, 28)
+        $close.SetBounds(100, 244, 80, 28)
         $close.FlatStyle = "Flat"
         $close.ForeColor = $ui.Title.ForeColor
         $script:ErrorDismissed = $false
@@ -2019,17 +2227,36 @@ try {
     # stay parked in git stash). Probe --help first: the flag ships with newer
     # backends and an unknown flag would abort argparse with exit 2, which
     # collides with the "close all Hermes windows" sentinel.
-    try {
-        $helpProbe = Invoke-HermesProbe $pythonExe (@($runtimeArgs) + @('update', '--help'))
-        if ($helpProbe.TimedOut) {
-            Write-HandoffLog "update --help probe timed out; running without --keep-stash"
-        } elseif ($helpProbe.Output -match "--keep-stash") {
-            $updateArgs += "--keep-stash"
-        } else {
-            Write-HandoffLog "installed hermes predates --keep-stash; running without it"
+    # --keep-stash: check the local CLI source first to skip a ~2-3s Python
+    # --help spawn on modern checkouts, falling back to probing `--help` when
+    # running against an opaque or legacy fixture.
+    $keepStashSupported = $false
+    foreach ($rel in @('hermes_cli\update_cmd.py', 'hermes_cli\update_cmd_config.py', 'hermes_cli\main.py')) {
+        $cand = Join-Path $InstallRoot $rel
+        if (Test-Path -LiteralPath $cand) {
+            try {
+                if ((Get-Content -LiteralPath $cand -Raw -ErrorAction Stop) -match '--keep-stash') {
+                    $keepStashSupported = $true
+                    break
+                }
+            } catch {}
         }
-    } catch {
-        Write-HandoffLog "could not probe update --help; running without --keep-stash"
+    }
+    if ($keepStashSupported) {
+        $updateArgs += "--keep-stash"
+    } else {
+        try {
+            $helpProbe = Invoke-HermesProbe $pythonExe (@($runtimeArgs) + @('update', '--help'))
+            if ($helpProbe.TimedOut) {
+                Write-HandoffLog "update --help probe timed out; running without --keep-stash"
+            } elseif ($helpProbe.Output -match "--keep-stash") {
+                $updateArgs += "--keep-stash"
+            } else {
+                Write-HandoffLog "installed hermes predates --keep-stash; running without it"
+            }
+        } catch {
+            Write-HandoffLog "could not probe update --help; running without --keep-stash"
+        }
     }
     # The update's receipt carries this id (update_receipt._launcher_correlation_id):
     # Get-CommittedReceiptOutcome finds THIS run's receipt by it, and the Desktop's
@@ -2173,19 +2400,33 @@ try {
     # the code is committed and the gateways must not stay down. A remote-served
     # Desktop must stay passive: its -NoGateway hand-off owns no local poller.
     if (-not $NoGateway) {
-        $gatewayFailure = $null
-        try {
-            # Resolve again after update: PM may have published a new generation,
-            # and its command can include an isolation/bootstrap prefix.
-            $gatewayCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallRoot)
-            $gatewayArgs = @($gatewayCommand | Select-Object -Skip 1) + @("gateway", "start", "--all")
-            $gatewayRestart = Invoke-HermesStep $gatewayCommand[0] $gatewayArgs "gateway restart"
-            if ($gatewayRestart.Code -ne 0) { $gatewayFailure = "exit $($gatewayRestart.Code)" }
-        } catch {
-            $gatewayFailure = $_.Exception.Message
-        }
-        if ($gatewayFailure) {
-            Add-Followup "gateway start: $gatewayFailure" "it could not restart every messaging gateway. Run `hermes gateway start --all` in a terminal." -Manual
+        $outJoined = ($res.Output -join "`n")
+        $alreadyVerifiedGateway = (
+            (-not $script:UpdateInterrupted) -and
+            ($owedSteps -notcontains 'gateway_restart') -and
+            ($owedSteps -notcontains 'windows_resume') -and
+            (
+                ($outJoined -match 'Fleet version check:' -and $outJoined -match 'up to date' -and $outJoined -notmatch 'stale|failed|not running') -or
+                ($outJoined -match 'Gateway restarted onto the updated code')
+            )
+        )
+        if ($alreadyVerifiedGateway) {
+            Write-HandoffLog "gateway already restarted and verified by hermes update; skipping redundant gateway start --all"
+        } else {
+            $gatewayFailure = $null
+            try {
+                # Resolve again after update: PM may have published a new generation,
+                # and its command can include an isolation/bootstrap prefix.
+                $gatewayCommand = @(Get-HermesRuntimeCommand -InstallRoot $InstallRoot)
+                $gatewayArgs = @($gatewayCommand | Select-Object -Skip 1) + @("gateway", "start", "--all")
+                $gatewayRestart = Invoke-HermesStep $gatewayCommand[0] $gatewayArgs "gateway restart"
+                if ($gatewayRestart.Code -ne 0) { $gatewayFailure = "exit $($gatewayRestart.Code)" }
+            } catch {
+                $gatewayFailure = $_.Exception.Message
+            }
+            if ($gatewayFailure) {
+                Add-Followup "gateway start: $gatewayFailure" "it could not restart every messaging gateway. Run `hermes gateway start --all` in a terminal." -Manual
+            }
         }
     }
 
@@ -2266,6 +2507,8 @@ try {
             }
         } else {
             Publish-UiProgress "Opening Hermes"
+            Record-CurrentStageDuration $script:UiStopwatch.Elapsed.TotalSeconds
+            Save-UpdateEtaCache
             $cameBack = Start-DesktopRelaunch
             if (-not $cameBack -and $RelaunchExe) {
                 # Launch was due and did not verifiably land: truthful result

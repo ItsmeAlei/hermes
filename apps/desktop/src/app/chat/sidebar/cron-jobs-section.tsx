@@ -142,16 +142,27 @@ export function SidebarCronJobsSection({
   const visible = usePaneVisible()
 
   // One clock for the whole section (rows are pure) so the countdowns tick
-  // without re-rendering the rest of the sidebar. Only runs while expanded and visible.
+  // without re-rendering the rest of the sidebar. Only runs while expanded,
+  // visible, and populated.
   useEffect(() => {
-    if (!open || !visible) {
+    if (!open || !visible || jobs.length === 0) {
       return
     }
 
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000)
+    const tick = () => {
+      if (document.visibilityState !== 'hidden') {
+        setNowMs(Date.now())
+      }
+    }
 
-    return () => window.clearInterval(id)
-  }, [open, visible])
+    const id = window.setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
+
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [open, visible, jobs.length])
 
   // Upcoming first (soonest next run), jobs with no next run sink to the bottom,
   // then alphabetical for stability.

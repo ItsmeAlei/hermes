@@ -180,6 +180,13 @@ def test_tests_and_docs_are_not_packaging_inputs(checkout):
     (desktop / "README.md").write_text("docs", encoding="utf-8")
     (desktop / "e2e").mkdir()
     (desktop / "e2e/flow.spec.ts").write_text("e2e", encoding="utf-8")
+    (desktop / "tsconfig.tsbuildinfo").write_text('{"program":{}}', encoding="utf-8")
+    (desktop / "tsconfig.e2e.tsbuildinfo").write_text('{"program":{}}', encoding="utf-8")
+    (desktop / "vitest.config.ts").write_text("export default {}", encoding="utf-8")
+    (desktop / "oxlint.config.ts").write_text("export default {}", encoding="utf-8")
+    (desktop / "playwright.config.ts").write_text("export default {}", encoding="utf-8")
+    (desktop / "oxlint-plugins").mkdir()
+    (desktop / "oxlint-plugins/desktop-rules.mjs").write_text("export default {}", encoding="utf-8")
 
     assert packaging_fingerprint(checkout, env) == before
 

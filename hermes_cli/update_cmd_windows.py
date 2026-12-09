@@ -1546,7 +1546,7 @@ def _unmapped_ready_filter(entry: dict, taken: set):
     return lambda pids: [pid for pid in _owned_gateway_pids(pids) if matches(int(pid))]
 
 
-_READY_INTERVAL_S = 0.4  # gateway_windows._wait_for_gateway_ready's poll interval and
+_READY_INTERVAL_S = 0.2  # gateway_windows._wait_for_gateway_ready's poll interval and
 _READY_CONFIRM_S = 2.0   # confirmation window: one hit proves a spawn, not a survived startup
 
 
@@ -1784,15 +1784,30 @@ def _resume_windows_gateways_and_merge_outcome(outcome, _windows_gateway_resume,
     # Scheduled-Task / Startup-launcher gateways are not systemd/launchd units, so the fleet's service and
     # manual passes both leave them alone; the updater restarts them itself here, before the resume below
     # could see them as already up. A failure is reported, never silently left down.
-    failures_now = len(outcome.phase_errors)
-    if _restart_windows_gateway_for_update():
-        _extend_unique(outcome.restarted_services, ["windows gateway (scheduled task)"])
+    # When the pause/resume pass already verified relaunching the active profile cleanly, skip the
+    # redundant stop+start cycle in _restart_windows_gateway_for_update() (saves ~15-20s).
+    already_relaunched = False
+    if isinstance(_windows_gateway_resume, dict) and _windows_gateway_resume.get("resume_needed") is False and not outcome.incomplete:
+        active_profile = "default"
+        with suppress(Exception):
+            from hermes_cli.profiles import get_active_profile_name
+            active_profile = get_active_profile_name() or "default"
+        relaunched_set = {str(p) for p in (_windows_gateway_resume.get("relaunched_profiles") or [])}
+        if active_profile in relaunched_set:
+            already_relaunched = True
+
+    if already_relaunched:
         outcome.windows_gateway_restarted = True
-    elif len(outcome.phase_errors) == failures_now:
-        outcome.incomplete = True
-        outcome.phase_errors.append(
-            "Windows gateway restart after update was not verified; restart it with `hermes gateway restart`")
-        print("  ⚠ Windows gateway was not restarted automatically — run `hermes gateway restart`")
+    else:
+        failures_now = len(outcome.phase_errors)
+        if _restart_windows_gateway_for_update():
+            _extend_unique(outcome.restarted_services, ["windows gateway (scheduled task)"])
+            outcome.windows_gateway_restarted = True
+        elif len(outcome.phase_errors) == failures_now:
+            outcome.incomplete = True
+            outcome.phase_errors.append(
+                "Windows gateway restart after update was not verified; restart it with `hermes gateway restart`")
+            print("  ⚠ Windows gateway was not restarted automatically — run `hermes gateway restart`")
 
     token = _windows_gateway_resume
     # Failed relaunches are absent from the token so they still surface. Best-effort.

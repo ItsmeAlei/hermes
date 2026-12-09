@@ -445,4 +445,21 @@ describe('pluginSocket credentials and refusals (PLG-1)', () => {
     expect(FakeSocket.all).toHaveLength(1)
     dispose()
   })
+
+  it('cancels pending backoff reconnect timer on dispose()', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    const mint = desktop(local)
+
+    const dispose = pluginSocket('kanban', '/events', () => undefined)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(FakeSocket.all).toHaveLength(1)
+
+    FakeSocket.all[0].onclose?.()
+    dispose()
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(FakeSocket.all).toHaveLength(1)
+    expect(mint).toHaveBeenCalledTimes(1)
+  })
 })

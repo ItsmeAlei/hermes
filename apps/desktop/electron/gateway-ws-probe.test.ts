@@ -401,3 +401,52 @@ test('probe passes extra upgrade headers to the WebSocket constructor (Cloudflar
   await barePending
   assert.equal(seenBare[0], undefined)
 })
+
+test('probe clears connectTimer on open and detaches listeners on finish', async () => {
+  vi.useFakeTimers()
+  try {
+    const instances: any[] = []
+    class TrackedWs {
+      listeners: Record<string, any[]> = {}
+      removed: string[] = []
+      closed = false
+      constructor(_url: string) {
+        instances.push(this)
+      }
+      addEventListener(type: string, fn: any) {
+        ;(this.listeners[type] ||= []).push(fn)
+      }
+      removeEventListener(type: string, fn: any) {
+        this.removed.push(type)
+        this.listeners[type] = (this.listeners[type] || []).filter(item => item !== fn)
+      }
+      close() {
+        this.closed = true
+      }
+      emit(type: string, event?: any) {
+        for (const fn of [...(this.listeners[type] || [])]) {
+          fn(event)
+        }
+      }
+    }
+
+    const pending = probeGatewayWebSocket('ws://host/api/ws?token=t', {
+      WebSocketImpl: TrackedWs,
+      connectTimeoutMs: 200,
+      readyGraceMs: 750
+    })
+
+    // Socket opens just before connectTimeoutMs expires; connectTimer must NOT fail it during readyGraceMs.
+    await vi.advanceTimersByTimeAsync(150)
+    instances[0].emit('open')
+    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(650)
+
+    const result = await pending
+    assert.deepEqual(result, { ok: true })
+    assert.equal(instances[0].closed, true)
+    assert.deepEqual(instances[0].removed.sort(), ['close', 'error', 'message', 'open'])
+  } finally {
+    vi.useRealTimers()
+  }
+})

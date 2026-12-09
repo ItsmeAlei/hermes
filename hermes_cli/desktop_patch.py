@@ -37,7 +37,7 @@ _SCHEMA = 1
 # Vite config, public/ -- is part of the fingerprint, conservatively.
 _COMPILED_OR_UNUSED = frozenset({
     "src", "electron", "dist", "build", "release", "node_modules", "e2e", "docs", "pr-assets",
-    "coverage", "test-results", "playwright-report", ".cache",
+    "coverage", "test-results", "playwright-report", ".cache", "oxlint-plugins",
 })
 _ROOT_INPUTS = (
     "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", "pm/lock.json",
@@ -56,9 +56,14 @@ _REWRITTEN = ("app.asar", "app.asar.unpacked", "install-stamp.json", PACKAGING_R
 def _skipped(rel: Path) -> bool:
     name = rel.name
     return (
-        name.startswith((".staging-", ".dist-")) or name == "__pycache__" or name.endswith(".pyc")
+        name.startswith((".staging-", ".dist-")) or name == "__pycache__"
+        or name.endswith((".pyc", ".tsbuildinfo", ".log", ".tmp"))
         or ".test." in name or ".spec." in name
-        or (len(rel.parts) == 1 and name.endswith(".md"))
+        or (len(rel.parts) == 1 and (
+            name.endswith(".md")
+            or name.startswith(("vitest.", "oxlint.", "playwright."))
+            or name == "preview-demo.html"
+        ))
     )
 
 
@@ -164,6 +169,8 @@ def patch_staged_desktop_app(
     staged_root = staging_dir / live_root.name
     staged_resources = staged_root / "resources"
     try:
+        from hermes_cli.update_stage import publish_stage
+        publish_stage("Patching the desktop app")
         _clone_app(live_root, staged_root)
         run([node, str(desktop_dir / "scripts/patch-packaged-asar.mjs"),
              "--live-asar", str(resources / "app.asar"), "--dist", str(desktop_dir / "dist"),

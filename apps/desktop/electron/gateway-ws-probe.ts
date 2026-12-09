@@ -116,6 +116,13 @@ function probeGatewayWebSocket<T>(
       settled = true
       clearTimers()
 
+      if (socket) {
+        removeListener(socket, 'open', onOpen)
+        removeListener(socket, 'message', onMessage)
+        removeListener(socket, 'error', onError)
+        removeListener(socket, 'close', onClose)
+      }
+
       try {
         socket?.close?.()
       } catch {
@@ -142,6 +149,14 @@ function probeGatewayWebSocket<T>(
       }
 
       opened = true
+
+      // The TCP/WS handshake completed; stop the connect timeout so it cannot
+      // race the post-open grace timer when opening near the deadline.
+      if (connectTimer !== null) {
+        clearTimeout(connectTimer)
+        connectTimer = null
+      }
+
       // Upgrade accepted. Give the server a brief window to reject the
       // credential post-handshake (early close) before declaring success.
       graceTimer = setTimeout(() => {
@@ -255,6 +270,24 @@ function addListener(socket, type, handler) {
   // helper usable with the `ws` package's EventEmitter shape too.
   if (typeof socket.on === 'function') {
     socket.on(type, handler)
+  }
+}
+
+function removeListener(socket, type, handler) {
+  if (typeof socket.removeEventListener === 'function') {
+    socket.removeEventListener(type, handler)
+
+    return
+  }
+
+  if (typeof socket.off === 'function') {
+    socket.off(type, handler)
+
+    return
+  }
+
+  if (typeof socket.removeListener === 'function') {
+    socket.removeListener(type, handler)
   }
 }
 

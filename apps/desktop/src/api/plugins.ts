@@ -146,6 +146,7 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
   const suffix = pluginPathSuffix('pluginSocket', path)
 
   let socket: null | WebSocket = null
+  let retryTimer: null | ReturnType<typeof setTimeout> = null
   let disposed = false
   let attempt = 0
   let refused = 0
@@ -153,6 +154,13 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
   // Bumped on every connection or profile change. A lookup, backoff timer or socket started under an
   // older generation belongs to another scope: its result is dropped and never counts as a refusal.
   let generation = 0
+
+  const clearRetryTimer = () => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
 
   const retry = (dial: number, refusal: boolean) => {
     if (disposed || dial !== generation) {
@@ -165,12 +173,15 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
       return
     }
 
+    clearRetryTimer()
     // Full-jitter exponential backoff: same rationale as the gateway
     // socket reconnect loops — an immediate-retry loop across many
     // desktop clients floods the gateway with connection attempts
     // during a restart.
-    window.setTimeout(() => {
-      if (dial === generation) {
+    retryTimer = window.setTimeout(() => {
+      retryTimer = null
+
+      if (!disposed && dial === generation) {
         void connect()
       }
     }, reconnectBackoffDelayMs(attempt, { baseDelayMs: 500, capMs: 30_000 }))
@@ -273,6 +284,7 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
     generation += 1
     attempt = 0
     refused = 0
+    clearRetryTimer()
     const old = socket
     socket = null
     old?.close()
@@ -283,6 +295,8 @@ export function pluginSocket(pluginId: string, path: string, onMessage: (data: u
 
   return () => {
     disposed = true
+    generation += 1
+    clearRetryTimer()
     unlisten()
     socket?.close()
   }

@@ -67,6 +67,7 @@ export function startOauthLoginWindow<S>(
   const result = new Promise<OauthLoginOutcome>((resolve, reject) => {
     let hiddenRecovery = background
     let settled = false
+    let checkingCookie = false
     let win: OauthLoginWindowLike | null = null
     let pollTimer: ReturnType<typeof setInterval> | null = null
     let revealTimer: ReturnType<typeof setTimeout> | null = null
@@ -108,8 +109,20 @@ export function startOauthLoginWindow<S>(
     }
 
     const checkCookie = async () => {
-      if (!settled && (await deps.hasSessionCookie())) {
-        finish(null)
+      if (settled || checkingCookie) {
+        return
+      }
+
+      checkingCookie = true
+
+      try {
+        if (!settled && (await deps.hasSessionCookie())) {
+          finish(null)
+        }
+      } catch {
+        // Ignore transient cookie query failures while the login window is active.
+      } finally {
+        checkingCookie = false
       }
     }
 
@@ -140,11 +153,18 @@ export function startOauthLoginWindow<S>(
       if (hiddenRecovery && typeof url === 'string' && url.split(/[?#]/)[0] === chooserUrl) {
         // A click may join while the check is pending; reveal() clears
         // hiddenRecovery, and the user's window must survive that race.
-        void deps.hasSessionCookie().then(present => {
-          if (present || hiddenRecovery) {
-            finish(present ? null : new Error(SIGN_IN_REQUIRED))
-          }
-        })
+        void deps
+          .hasSessionCookie()
+          .then(present => {
+            if (present || hiddenRecovery) {
+              finish(present ? null : new Error(SIGN_IN_REQUIRED))
+            }
+          })
+          .catch(() => {
+            if (!settled && hiddenRecovery) {
+              finish(new Error(SIGN_IN_REQUIRED))
+            }
+          })
 
         return
       }

@@ -7,26 +7,6 @@
   hand-off stage or a terminal event and reacts; owns nothing (relaunch,
   result file, marker hygiene all live in the orchestrator, which runs
   identically with no UI at all).
-
-  The visual is PR #75895's update hand-off screen, ported verbatim:
-  - Loader: the desktop's "Fourier Flow" curve. Math + tuning lifted from
-    apps/bootstrap-installer/src/components/loader.tsx (itself lifted from
-    apps/desktop/src/components/ui/loader.tsx 'fourier-flow'). Keep the
-    constants in sync if the desktop's curve is retuned.
-  - Layout: loader (size-20) + one title + one muted stage/elapsed line. No
-    stage list, log pane, or cancel (see #75895 for the arguments). Elapsed
-    comes from the orchestrator or is omitted -- a clock started here would
-    measure when this window painted, not the update.
-  - Completion bar: shown only when the orchestrator serves `percent`
-    (windows.ps1 weights its stages; see Set-UiStageBand). Servers without it
-    keep the loader-only layout. The page never estimates on its own, and
-    never moves the bar backwards. Green is the desktop's --ui-green.
-  - Time left: its own line under the stage/elapsed line, one flex gap
-    below it (the same gap as title -> stage), from the orchestrator's
-    `remaining_seconds` (windows.ps1 projects it from recent runs in the
-    hand-off log). Hidden when the server sends none.
-  - Appearance follows the OS. Dark seeds are the installer's neutral
-    charcoal (#232323 base, foreground #d6d6d6) — never brand blue.
 -->
 <html lang="en">
 <head>
@@ -36,16 +16,16 @@
   :root {
     --background: #ffffff;
     --foreground: #1a1a1a;
-    --muted-foreground: #737373;
+    --muted-foreground: #6b6b6b;
     --track: #e5e5e5;
     --green: #1f8a65;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: #232323;
-      --foreground: #d6d6d6;
-      --muted-foreground: #8a8a8a;
-      --track: #3a3a3a;
+      --background: #1e1e1e;
+      --foreground: #e5e5e5;
+      --muted-foreground: #8c8c8c;
+      --track: #343434;
       --green: #55a583;
     }
   }
@@ -60,49 +40,75 @@
     cursor: default;
     overflow: hidden;
   }
-  /* UpdateScreen: flex h-full flex-col items-center justify-center gap-4
-     px-6 text-center (routes/progress.tsx) */
   .wrap {
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 16px;
-    padding: 0 24px;
+    justify-content: space-between;
+    padding: 20px 22px 14px;
     box-sizing: border-box;
     text-align: center;
+    animation: hermes-fade-in 0.35s ease-out both;
   }
   @keyframes hermes-fade-in {
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
-  .wrap { animation: hermes-fade-in 0.45s ease-out both; }
-  /* Loader size-20 (5rem); svg overflow-visible; curve path opacity .1 */
-  #loader { width: 80px; height: 80px; color: var(--foreground); }
+  .center-stack {
+    flex: 1 1 auto;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+  }
+  .hero {
+    position: relative;
+    width: 72px;
+    height: 72px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  #loader {
+    position: absolute;
+    inset: 0;
+    color: var(--foreground);
+    opacity: 0.24;
+    pointer-events: none;
+  }
   #loader svg { width: 100%; height: 100%; overflow: visible; }
+  #aleiapps-logo {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    display: block;
+    background: transparent;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28));
+  }
   #glyph {
-    width: 80px;
-    height: 80px;
+    width: 56px;
+    height: 56px;
     display: none;
     align-items: center;
     justify-content: center;
-    font-size: 44px;
+    font-size: 36px;
     line-height: 1;
   }
-  /* text-lg font-semibold tracking-tight */
   h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
   }
-  /* text-xs text-muted-foreground */
   p {
     margin: 0;
-    max-width: 80%;
+    max-width: 92%;
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--muted-foreground);
     white-space: pre-line;
   }
@@ -115,8 +121,8 @@
     display: none;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
-    width: 160px;
+    gap: 5px;
+    width: 168px;
   }
   body.has-percent #progress { display: flex; }
   #bar {
@@ -131,7 +137,7 @@
     height: 100%;
     border-radius: 3px;
     background: var(--green);
-    transition: width 0.4s ease-out;
+    transition: width 0.35s ease-out;
   }
   #percent {
     font-size: 12px;
@@ -139,7 +145,19 @@
     font-variant-numeric: tabular-nums;
     color: var(--green);
   }
-  body.done #loader, body.error #loader, body.disconnected #loader { display: none; }
+  .brand-footer {
+    flex-shrink: 0;
+    padding-top: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--muted-foreground);
+    opacity: 0.9;
+  }
+  body.done #loader, body.error #loader, body.disconnected #loader,
+  body.done #aleiapps-logo, body.error #aleiapps-logo, body.disconnected #aleiapps-logo {
+    display: none;
+  }
   body.error #progress, body.disconnected #progress { display: none; }
   #eta:empty, body.done #eta, body.error #eta, body.disconnected #eta { display: none; }
   body.done #glyph, body.error #glyph, body.disconnected #glyph { display: flex; }
@@ -147,37 +165,53 @@
 </head>
 <body>
   <div class="wrap">
-    <div id="loader" role="status" aria-label="Updating"></div>
-    <div id="glyph"></div>
-    <div id="progress" role="progressbar" aria-label="Update progress" aria-valuemin="0" aria-valuemax="100">
-      <div id="bar"><div id="fill"></div></div>
-      <div id="percent">0%</div>
+    <div class="center-stack">
+      <div class="hero">
+        <div id="loader" role="status" aria-label="Updating"></div>
+        <svg id="aleiapps-logo" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Aleiapps LLC">
+          <defs>
+            <radialGradient id="aleiapps-gold" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="#FCE26E"/>
+              <stop offset="52%" stop-color="#F2BC26"/>
+              <stop offset="100%" stop-color="#D99B10"/>
+            </radialGradient>
+          </defs>
+          <circle cx="50" cy="50" r="46" fill="url(#aleiapps-gold)"/>
+          <circle cx="67.5" cy="31" r="8.2" fill="var(--background)"/>
+        </svg>
+        <div id="glyph"></div>
+      </div>
+      <div id="progress" role="progressbar" aria-label="Update progress" aria-valuemin="0" aria-valuemax="100">
+        <div id="bar"><div id="fill"></div></div>
+        <div id="percent">0%</div>
+      </div>
+      <h2 id="title">Updating Hermes</h2>
+      <p id="line">Hermes will open once done.</p>
+      <p id="eta"></p>
     </div>
-    <h2 id="title">Updating Hermes</h2>
-    <p id="line">Hermes will open once done.</p>
-    <p id="eta"></p>
+    <div class="brand-footer">Developed by Aleiapps LLC</div>
   </div>
 <script>
-  /* ── Fourier Flow loader, ported verbatim from loader.tsx ─────────────── */
+  /* ── Fourier Flow halo ───────────────────────────────────────────────── */
   const TWO_PI = Math.PI * 2
 
   const CURVE = {
-    durationMs: 2200,
-    particleCount: 92,
+    durationMs: 2400,
+    particleCount: 72,
     pulseDurationMs: 2000,
-    strokeWidth: 4.2,
+    strokeWidth: 3.8,
     trailSpan: 0.31,
     point(progress, detailScale) {
       const t = progress * TWO_PI
-      const mix = 1 + detailScale * 0.16
-      const x = 17 * Math.cos(t) + 7.5 * Math.cos(3 * t + 0.6 * mix) + 3.2 * Math.sin(5 * t - 0.4)
-      const y = 15 * Math.sin(t) + 8.2 * Math.sin(2 * t + 0.25) - 4.2 * Math.cos(4 * t - 0.5 * mix)
+      const mix = 1 + detailScale * 0.14
+      const x = 22 * Math.cos(t) + 6.5 * Math.cos(3 * t + 0.6 * mix) + 2.8 * Math.sin(5 * t - 0.4)
+      const y = 21 * Math.sin(t) + 7.0 * Math.sin(2 * t + 0.25) - 3.6 * Math.cos(4 * t - 0.5 * mix)
 
       return { x: 50 + x, y: 50 + y }
     }
   }
 
-  const PATH_STEPS = 240
+  const PATH_STEPS = 160
   const norm = progress => ((progress % 1) + 1) % 1
 
   function detailScaleFor(time, phaseOffset) {
@@ -199,7 +233,7 @@
     const { x, y } = CURVE.point(norm(progress - tail * CURVE.trailSpan), detailScale)
     const fade = (1 - tail) ** 0.56
 
-    return { x, y, opacity: 0.04 + fade * 0.96, radius: 0.9 + fade * 2.7 }
+    return { x, y, opacity: 0.04 + fade * 0.96, radius: 0.9 + fade * 2.5 }
   }
 
   const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -208,7 +242,7 @@
   svg.setAttribute('fill', 'none')
   svg.setAttribute('aria-hidden', 'true')
   const curvePath = document.createElementNS(SVG_NS, 'path')
-  curvePath.setAttribute('opacity', '0.1')
+  curvePath.setAttribute('opacity', '0.18')
   curvePath.setAttribute('stroke', 'currentColor')
   curvePath.setAttribute('stroke-linecap', 'round')
   curvePath.setAttribute('stroke-linejoin', 'round')
@@ -228,6 +262,10 @@
   const phaseOffset = Math.random()
 
   function render(now) {
+    if (settled || document.hidden) {
+      frame = 0
+      return
+    }
     const time = now - startedAt
     const progress = ((time + phaseOffset * CURVE.durationMs) % CURVE.durationMs) / CURVE.durationMs
     const detailScale = detailScaleFor(time, phaseOffset)
@@ -244,7 +282,11 @@
     frame = window.requestAnimationFrame(render)
   }
 
-  render(performance.now())
+  let settled = false
+  if (!document.hidden) render(performance.now())
+  document.addEventListener('visibilitychange', () => {
+    if (!settled && !document.hidden && !frame) render(performance.now())
+  })
 
   /* ── Event listener: running stage or terminal outcome ───────────────── */
   const titleEl = document.getElementById('title')
@@ -256,18 +298,36 @@
   const percentEl = document.getElementById('percent')
   let shownPercent = null   /* null: this server serves no percent */
   const defaultLine = lineEl.textContent   /* what a stage-less run says */
-  let settled = false
   let failures = 0
 
   const elapsedText = s =>
     s < 60 ? `${s}s elapsed` : `${Math.floor(s / 60)}m ${s % 60}s elapsed`
 
-  /* Same wording as windows.ps1 Get-UiRemainingText (the WinForms card). */
-  function remainingText(r) {
-    if (r <= 5) return 'Almost done'
-    if (r < 60) return `About ${Math.ceil(r / 5) * 5}s left`
-    if (r < 90) return 'About 1 min left'
-    return `About ${Math.round(r / 60)} min left`
+  function formatRemainingDuration(r) {
+    const rounded = Math.max(5, Math.ceil(r / 5) * 5)
+    if (rounded < 60) return `~${rounded}s remaining`
+    const mins = Math.floor(rounded / 60)
+    const secs = rounded % 60
+    return secs === 0 ? `~${mins}m remaining` : `~${mins}m ${secs}s remaining`
+  }
+
+  /* Strict "Almost done" rule: only when <= 10s remaining AND in finalization. */
+  function remainingText(r, context = {}) {
+    const finalizing = Boolean(context.finalizing) ||
+      context.stage === 'Opening Hermes' ||
+      (Number.isFinite(context.percent) && context.percent >= 97)
+    const overrun = Boolean(context.overrun)
+
+    if (finalizing) {
+      if (r <= 10) return 'Almost done'
+      return formatRemainingDuration(r)
+    }
+    if (overrun || r <= 10) {
+      return context.stage === 'Restarting Hermes services'
+        ? 'Finalizing\u2026'
+        : 'Taking slightly longer than expected\u2026'
+    }
+    return formatRemainingDuration(r)
   }
 
   function showPercent(value) {
@@ -281,7 +341,10 @@
 
   function settle(state) {
     settled = true
-    window.cancelAnimationFrame(frame)
+    if (frame) {
+      window.cancelAnimationFrame(frame)
+      frame = 0
+    }
     document.body.className = shownPercent === null ? state : `${state} has-percent`
   }
 
@@ -296,7 +359,18 @@
       const lines = [stage]
       if (Number.isFinite(elapsed) && elapsed >= 0) lines.push(elapsedText(Math.floor(elapsed)))
       lineEl.textContent = lines.join('\n')
-      etaEl.textContent = Number.isFinite(remaining) && remaining >= 0 ? remainingText(remaining) : ''
+      if (typeof state.eta_text === 'string' && state.eta_text) {
+        etaEl.textContent = state.eta_text
+      } else if (Number.isFinite(remaining) && remaining >= 0) {
+        etaEl.textContent = remainingText(remaining, {
+          finalizing: state.finalizing,
+          overrun: state.stage_overrun,
+          stage,
+          percent: shownPercent
+        })
+      } else {
+        etaEl.textContent = ''
+      }
     } else if (state.status === 'done') {
       if (shownPercent !== null) showPercent(100)
       settle('done')
@@ -304,9 +378,6 @@
       titleEl.textContent = 'Update complete'
       lineEl.textContent = 'Opening Hermes\u2026\nYou can close this window.'
     } else if (state.status === 'manual') {
-      // Update landed but Hermes will NOT reopen itself (package skew,
-      // sandbox helper, launch rejected). The orchestrator leaves this
-      // window up; the message says what to do.
       if (shownPercent !== null) showPercent(100)
       settle('done')
       glyphEl.textContent = '\u2713'
@@ -326,8 +397,6 @@
     try {
       const response = await fetch(url, { ...options, cache: 'no-store', signal: controller.signal })
       if (!response.ok) throw new Error('Progress request failed')
-      // Keep the deadline active while reading the body too: receiving
-      // headers alone does not prove that the progress server is responsive.
       return options.method === 'POST' ? null : await response.json()
     } finally {
       clearTimeout(timeout)
@@ -342,16 +411,11 @@
       }
       failures = 0
       apply(state)
-      // The Windows server can now wait for delivery instead of guessing
-      // that one polling interval was enough. Older/POSIX servers omit this
-      // receipt. Apply first so a failed acknowledgement cannot hide a result.
       if (settled && typeof state.receipt === 'string' && state.receipt) {
         await request(`/ack/${encodeURIComponent(state.receipt)}`, { method: 'POST' })
       }
     } catch {
       if (!settled && ++failures >= 3) {
-        // A vanished server is not evidence of success OR failure. Leave an
-        // honest, finite state even if the browser refuses the close request.
         settle('disconnected')
         glyphEl.textContent = '!'
         titleEl.textContent = 'Update status unavailable'

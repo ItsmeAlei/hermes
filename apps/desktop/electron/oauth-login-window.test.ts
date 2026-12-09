@@ -235,3 +235,36 @@ test('overnight burst: ten refused requests open one hidden window and none is e
   expect(h.windows).toHaveLength(2)
   expect(h.windows[1].state.visible).toBe(true)
 })
+
+test('coalesces overlapping cookie checks and recovers from transient cookie errors', async () => {
+  const h = harness()
+  let resolveFirst: (value: boolean) => void = () => {}
+  let callCount = 0
+
+  h.deps.hasSessionCookie = () => {
+    callCount += 1
+    if (callCount === 1) {
+      return new Promise<boolean>(resolve => {
+        resolveFirst = resolve
+      })
+    }
+    if (callCount === 2) {
+      return Promise.reject(new Error('transient cookie store error'))
+    }
+    return Promise.resolve(true)
+  }
+
+  const attempt = h.start({ silent: false, background: false })
+  h.windows[0].navigate(`${GATEWAY}/callback`)
+  h.windows[0].navigate(`${GATEWAY}/callback`)
+  await vi.advanceTimersByTimeAsync(750)
+  expect(callCount).toBe(1)
+
+  resolveFirst(false)
+  await vi.advanceTimersByTimeAsync(0)
+
+  // Second check rejects transiently without crashing; third check succeeds.
+  await vi.advanceTimersByTimeAsync(750)
+  await vi.advanceTimersByTimeAsync(750)
+  await expect(attempt.result).resolves.toEqual({ baseUrl: GATEWAY, ok: true })
+})

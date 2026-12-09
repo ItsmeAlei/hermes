@@ -137,3 +137,32 @@ def test_service_readiness_filter_skips_vanished_gateways_but_never_swallows_bug
         m.setattr(gateway_windows, "_wait_for_gateway_ready", lambda **kw: kw["pid_filter"]([os.getpid()]))
         with pytest.raises(RuntimeError, match="parent walk"):
             update_cmd_windows._service_gateway_ready("svc", None, timeout_s=0)
+
+
+def test_merge_helper_skips_duplicate_supervised_restart_when_active_profile_relaunched(monkeypatch):
+    from hermes_cli import update_cmd, update_cmd_windows
+
+    monkeypatch.setattr(hm, "_resume_windows_gateways_after_update", lambda token: None)
+    supervised_calls = []
+    monkeypatch.setattr(update_cmd_windows, "_restart_windows_gateway_for_update",
+                        lambda: supervised_calls.append("called") or True)
+    monkeypatch.setattr("hermes_cli.profiles.get_active_profile_name", lambda: "default")
+
+    outcome = update_cmd._GatewayRestartOutcome(
+        incomplete=False,
+        phase_errors=[],
+        pre_restart_gateway_pids=[],
+        restarted_services=[],
+        failed_or_stale_units=[],
+        relaunched_profiles=[],
+        externally_supervised_profiles=[],
+        killed_pids=set(),
+    )
+    token = {"resume_needed": False, "relaunched_profiles": ["default"]}
+    with patch("hermes_cli.update_receipt.record_gateway_restart", lambda **kw: None):
+        update_cmd._resume_windows_gateways_and_merge_outcome(outcome, token, False)
+
+    assert supervised_calls == []
+    assert outcome.windows_gateway_restarted is True
+    assert outcome.relaunched_profiles == ["default"]
+    assert outcome.incomplete is False

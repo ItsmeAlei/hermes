@@ -567,3 +567,57 @@ test('makeNousCloudBackendDownError preserves legacy string-prefix compatibility
   assert.equal((result as any).isCloudBackendDown, true)
   assert.equal((result as any).statusCode, 503)
 })
+
+test('waitForHermesReady detaches abort listeners on every completed sleep and rejects immediately if already aborted', async () => {
+  const controller = new AbortController()
+  let addCount = 0
+  let removeCount = 0
+  const trackedSignal = {
+    get aborted() {
+      return controller.signal.aborted
+    },
+    addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: AddEventListenerOptions | boolean) {
+      if (type === 'abort') {
+        addCount += 1
+      }
+      controller.signal.addEventListener(type, listener, options)
+    },
+    removeEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: EventListenerOptions | boolean) {
+      if (type === 'abort') {
+        removeCount += 1
+      }
+      controller.signal.removeEventListener(type, listener, options)
+    }
+  } as unknown as AbortSignal
+
+  let attempts = 0
+  await waitForHermesReady('http://127.0.0.1:9000', {
+    fetchPublicJson: async () => {
+      attempts += 1
+      if (attempts < 4) {
+        throw new Error('503: warming up')
+      }
+      return { ok: true }
+    },
+    fetchJson: async () => ({}),
+    signal: trackedSignal,
+    timeoutMs: 5_000,
+    pollMs: 1
+  })
+
+  assert.equal(attempts, 4)
+  assert.equal(addCount, 3)
+  assert.equal(removeCount, 3)
+
+  controller.abort()
+  await assert.rejects(
+    waitForHermesReady('http://127.0.0.1:9000', {
+      fetchPublicJson: async () => ({ ok: true }),
+      fetchJson: async () => ({}),
+      signal: trackedSignal,
+      timeoutMs: 5_000,
+      pollMs: 1
+    }),
+    /superseded/i
+  )
+})

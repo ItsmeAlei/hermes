@@ -93,10 +93,20 @@ export function SessionTaskEta({ items, sessionId, storedSessionId }: SessionTas
       return
     }
 
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), TICK_MS)
+    const tick = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        setNow(Date.now())
+      }
+    }
 
-    return () => clearInterval(timer)
+    setNow(Date.now())
+    const timer = setInterval(tick, TICK_MS)
+    document.addEventListener('visibilitychange', tick)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
   }, [running])
 
   // A run that ended (or changed) takes its clock with it.

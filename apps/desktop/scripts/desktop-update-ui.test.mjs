@@ -130,18 +130,31 @@ test('a finished update reads 100% and a server without percent keeps the loader
 })
 
 test.each([
-  [null, ''],
-  [120, 'About 2 min left'],
-  [75, 'About 1 min left'],
-  [41, 'About 45s left'],
-  [0, 'Almost done']
-])('shows the projected time left (%s s) as its own line under the elapsed time', async (remaining, expected) => {
+  [null, 'Building the apps', 28, false, false, ''],
+  [120, 'Building the apps', 28, false, false, '~2m remaining'],
+  [75, 'Building the apps', 28, false, false, '~1m 15s remaining'],
+  [41, 'Building the apps', 28, false, false, '~45s remaining'],
+  [0, 'Packaging the desktop app', 80, false, true, 'Taking slightly longer than expected\u2026'],
+  [0, 'Restarting Hermes services', 94, false, true, 'Finalizing\u2026'],
+  [8, 'Opening Hermes', 98, true, false, 'Almost done'],
+  [0, 'Opening Hermes', 99, true, false, 'Almost done']
+])('shows calibrated time left (%s s at %s %s%%) without premature Almost done', async (remaining, message, percent, finalizing, overrun, expected) => {
   const fetch = vi.fn(async () => ({
     ok: true,
-    json: async () => ({ status: 'running', message: 'Building the apps', percent: 28, elapsed_seconds: 32, remaining_seconds: remaining })
+    json: async () => ({
+      status: 'running',
+      message,
+      percent,
+      elapsed_seconds: 32,
+      remaining_seconds: remaining,
+      finalizing,
+      stage_overrun: overrun
+    })
   }))
   const document = openPage(fetch)
   await vi.advanceTimersByTimeAsync(0)
-  assert.equal(document.getElementById('line').textContent, 'Building the apps\n32s elapsed')
+  assert.equal(document.getElementById('line').textContent, `${message}\n32s elapsed`)
   assert.equal(document.getElementById('eta').textContent, expected)
+  assert.equal(document.querySelector('.brand-footer').textContent, 'Developed by Aleiapps LLC')
+  assert.ok(document.getElementById('aleiapps-logo'))
 })
