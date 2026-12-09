@@ -1185,6 +1185,77 @@ def _cold_start_windows_gateway_after_update(token: dict | None = None) -> bool:
     return True
 
 
+def _windows_supervisor_alive() -> bool:
+    """Whether this OS user's Hermes_Gateway equals a launcher this updater can drive.
+
+    The parent chain cannot answer it: the task action is ``wscript.exe //B <launcher>.vbs`` and that
+    launcher exits as soon as it has spawned ``python -m hermes_cli.main gateway run``, so the live
+    gateway is an orphan (``parent() == None``) and a chain walk reports "manual" for a perfectly
+    supervised gateway — the post-update restart never fired.
+
+    What actually distinguishes the cases is the launcher record, not a process's ancestry: our own
+    registered Scheduled Task (which ``stop()`` drives with ``schtasks /End`` and the restart re-runs
+    with ``/Run``) or our own Startup-folder entry. A gateway started by hand has neither.
+    """
+    from hermes_cli import gateway_windows
+    if gateway_windows.is_task_registered():
+        # Only OUR task name counts — another user's Hermes_Gateway is not ours to /End and /Run.
+        return True
+    return gateway_windows.is_startup_entry_installed()
+
+
+def _restart_windows_supervised_gateways_after_update() -> bool:
+    """Restart a Scheduled-Task / Startup-launcher gateway after the code swap; False = caller must
+    advise a manual restart.
+
+    A manually started gateway is the caller's manual case. A supervised one is relaunched by its
+    supervisor — ``schtasks /Run`` (the task action, honoring the launcher script) or, without a
+    registered task, the Startup launcher's own entry — and success is gated on readiness, since a
+    ``schtasks /Run`` exit 0 only proves the task started."""
+    from hermes_cli.update_cmd import _m
+    if not _m()._is_windows():
+        return True
+    from hermes_cli import gateway_windows
+    if not _windows_supervisor_alive():
+        # No launcher owns the live gateway: it was started by hand, which is the caller's manual case.
+        return False
+    identities = gateway_windows._gateway_pid_identities(gateway_windows._collect_gateway_stop_pids())
+    gateway_windows.stop()
+    if not gateway_windows._wait_for_gateway_absent(timeout_s=30.0):
+        gateway_windows._force_terminate_known_gateway_pids(identities)
+        if not gateway_windows._wait_for_gateway_absent(timeout_s=10.0):
+            return False
+    if gateway_windows.is_task_registered():
+        code, out, err = gateway_windows._exec_schtasks(["/Run", "/TN", gateway_windows.get_task_name()])
+        if code != 0:
+            logger.warning("schtasks /Run after update exited %s: %s", code, (err or out).strip()[:300])
+    else:
+        from hermes_cli import gateway_windows as _gw
+        _gw._spawn_detached()
+    ready = gateway_windows._wait_for_gateway_ready(timeout_s=40.0)
+    if ready:
+        with suppress(Exception):
+            gateway_windows._write_start_attestation(ready, "supervised restart after update")
+        print(f"\n✓ Gateway restarted onto the updated code (PID: {', '.join(map(str, ready))})")
+        return True
+    return False
+
+
+def _restart_windows_gateway_for_update() -> bool:
+    """The one Windows entry point for the post-update restart.
+
+    ``updates.restart_gateway: auto`` (default) restarts a gateway a supervisor owns; ``false`` leaves
+    every restart to the user (the pre-auto behavior). Callers treat a supervised gateway as covered,
+    so false here still surfaces the manual restart reminder."""
+    from hermes_cli.update_cmd import _m
+    if not _m()._is_windows():
+        return True
+    with suppress(Exception):
+        if _updates_config().get("restart_gateway", "auto") is False:
+            return True
+    return _restart_windows_supervised_gateways_after_update()
+
+
 def _refresh_windows_gateway_launchers() -> None:
     """Regenerate installed Windows gateway launcher scripts after update; best-effort, never fails the update.
 
@@ -1709,6 +1780,19 @@ def _resume_windows_gateways_and_merge_outcome(outcome, _windows_gateway_resume,
 
     def _extend_unique(target: list, items) -> None:
         target.extend(item for item in dict.fromkeys(items) if item not in target)
+
+    # Scheduled-Task / Startup-launcher gateways are not systemd/launchd units, so the fleet's service and
+    # manual passes both leave them alone; the updater restarts them itself here, before the resume below
+    # could see them as already up. A failure is reported, never silently left down.
+    failures_now = len(outcome.phase_errors)
+    if _restart_windows_gateway_for_update():
+        _extend_unique(outcome.restarted_services, ["windows gateway (scheduled task)"])
+        outcome.windows_gateway_restarted = True
+    elif len(outcome.phase_errors) == failures_now:
+        outcome.incomplete = True
+        outcome.phase_errors.append(
+            "Windows gateway restart after update was not verified; restart it with `hermes gateway restart`")
+        print("  ⚠ Windows gateway was not restarted automatically — run `hermes gateway restart`")
 
     token = _windows_gateway_resume
     # Failed relaunches are absent from the token so they still surface. Best-effort.

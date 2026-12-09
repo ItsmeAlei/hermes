@@ -576,7 +576,11 @@ def _scan_gateway_pids(
 ) -> list[int]:
     """Best-effort process-table scan for gateway PIDs (backs up a stale/missing PID file; ``--all`` sweeps)."""
     # Exclude the whole ancestor chain: the invoking CLI (``hermes gateway status``) is not a gateway (#13242).
-    exclude_pids = exclude_pids | _get_ancestor_pids()
+    # Keep an ancestor that IS a gateway: a run driven from inside the gateway's tree (``hermes update``
+    # spawned by the gateway, a `gateway stop` a gateway shelled out to) has the gateway itself among its
+    # ancestors, and dropping it makes the scan blind to both the stop and the post-update restart.
+    exclude_pids = exclude_pids | (
+        _get_ancestor_pids() - {pid for pid in _get_ancestor_pids() if _owned_gateway_pid() == pid})
     pids: list[int] = []
     # Strict matcher shared with gateway.status: requires a real ``gateway run`` argv, so
     # ``gateway status``/``dashboard`` siblings and ``python -m tui_gateway`` don't match.
@@ -760,11 +764,14 @@ def find_gateway_pids(exclude_pids: set | None = None, all_profiles: bool = Fals
     """Find running gateway PIDs for the current profile, or every profile with ``all_profiles`` (``hermes update``)."""
     _exclude = set(exclude_pids or set())
     pids: list[int] = []
-    if not all_profiles:
-        try:
-            _append_unique_pid(pids, _owned_gateway_pid(), _exclude)
-        except Exception:
-            pass
+    # The owned gateway is added on the ``all_profiles`` path too. It is the one process the caller can
+    # never lose to the ancestor exclusion below, which matters because ``hermes update`` runs *inside*
+    # the gateway's own tree: without this the live gateway is invisible to the pause/restart and an
+    # update silently leaves it running old code (#124659 class).
+    try:
+        _append_unique_pid(pids, _owned_gateway_pid(), _exclude)
+    except Exception:
+        pass
     for pid in _get_service_pids(all_profiles=all_profiles):
         _append_unique_pid(pids, pid, _exclude)
     try:

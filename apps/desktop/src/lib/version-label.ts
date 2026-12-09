@@ -1,12 +1,20 @@
 /**
  * The one short form every surface names a version by: `<release>+<distance>`
- * (`0.21.5+1913`), matching `hermes --version` minus its commit. The commit
- * (`.g<sha>`, `.dirty`) is build metadata the expanded version details show in
- * full; in a label it only adds noise. Callers own the `v` prefix, which the
- * localized copy already carries.
+ * (`0.21.5+1913`). A commit suffix is build metadata the expanded version
+ * details show in full, so it is normally dropped — except at distance 0,
+ * where it is the ONLY thing distinguishing one commit from the next
+ * (`1.0.0+0.gabc1234` -> `1.0.0+abc1234`) and dropping it would freeze the
+ * label for every update. Callers own the `v` prefix.
  */
 export function shortVersion(version: string): string {
-  return version.replace(/^v/, '').replace(/(\+\d+)\.g[0-9a-f]+(?:\.dirty)?$/i, '$1')
+  const trimmed = version.replace(/^v/, '')
+
+  // Distance 0: keep the commit as the identity, and say so compactly (+0.g<sha> -> +<sha>).
+  if (/\+0\.g[0-9a-f]+(?:\.dirty)?$/i.test(trimmed)) {
+    return trimmed.replace(/\+0\.g([0-9a-f]+)/i, '+$1')
+  }
+
+  return trimmed.replace(/(\+\d+)\.g[0-9a-f]+(?:\.dirty)?$/i, '$1')
 }
 
 /** Two names for the same release (`0.22.0`, `0.22.0+19.gabc`, `0.22.0 (stable #4, abc)`)

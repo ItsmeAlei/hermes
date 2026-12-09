@@ -54,6 +54,11 @@ def _derived_version(
     if distance and distance > 0:
         suffix = f"{distance}.g{short_commit}" if short_commit else str(distance)
         return f"{base_version}+{suffix}{'.dirty' if dirty and short_commit else ''}"
+    if distance == 0 and short_commit:
+        # Sitting exactly on a release still needs a per-commit identity: on a branch with no newer
+        # tag every commit would otherwise print the same bare ``base_version`` and the version
+        # read-outs (startup banner, ``--version``, desktop status bar) never move when the tree does.
+        return f"{base_version}+0.g{short_commit}{'.dirty' if dirty else ''}"
     if dirty and distance is None:
         return f"{base_version}+?"
     return base_version
