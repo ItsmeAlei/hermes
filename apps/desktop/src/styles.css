@@ -1393,6 +1393,21 @@
 :root.dark .arc-border.arc-current {
   --arc-width: 0.09375rem;
   --arc-duration: 3.6s;
+  /* The app's success green (the same token as finished/unread dots), so the
+     open session's ring and its status dot read as one colour. */
+  --arc-c1: var(--portal-status-online, var(--ui-green));
+}
+
+/* The open session's status dot wears the same green as its ring. Amber
+   (needs-input) keeps its colour: it's the one "act now" cue. Idle paints its
+   project colour inline, hence the !important on fills. */
+[data-current-session] [data-session-dot]:not([data-dot-state='needs-input']) {
+  border-color: var(--portal-status-online, var(--ui-green));
+}
+
+[data-current-session]
+  [data-session-dot]:is([data-dot-state='working'], [data-dot-state='unread'], [data-dot-state='idle']) {
+  background-color: var(--portal-status-online, var(--ui-green)) !important;
 }
 
 .arc-border.arc-current.arc-still::before {
