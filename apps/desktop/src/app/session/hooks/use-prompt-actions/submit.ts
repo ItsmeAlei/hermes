@@ -13,6 +13,7 @@ import {
   stopVoicePlayback,
   takeVoicePlaybackInterrupted
 } from '@/lib/voice-playback'
+import { applyAutoEffortForTurn } from '@/store/auto-effort'
 import {
   $composerAttachments,
   type ComposerAttachment,
@@ -1219,6 +1220,18 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
         const imageAttachments = syncedAttachments
           .filter(attachment => attachment.kind === 'image' && attachment.mime)
           .map(attachment => ({ path: attachment.path!, mime: attachment.mime! }))
+
+        // Auto effort: put this message's level on the session before it is
+        // submitted. A retained retry already chose its level on the first try.
+        if (!retained) {
+          await applyAutoEffortForTurn({
+            request: requestGateway,
+            sessionId: liveSessionId,
+            text: visibleText,
+            images: syncedAttachments.filter(attachment => attachment?.kind === 'image').length,
+            files: syncedAttachments.filter(attachment => attachment && attachment.kind !== 'image').length
+          })
+        }
 
         const submitParams = (targetId: string) => ({
           session_id: targetId,

@@ -22,6 +22,7 @@ import {
 } from '@/lib/chat-messages'
 import { markReasoningEffortPending } from '@/lib/chat-runtime'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
+import { applyAutoEffortForTurn } from '@/store/auto-effort'
 import { noteSentMessage } from '@/store/ia-first-result'
 import { notify } from '@/store/notifications'
 import { markOwnTurn } from '@/store/notify-own-turns'
@@ -744,6 +745,9 @@ export function useSessionTileDelegate({
           : requestGateway
 
         let acceptedRuntimeId = runtimeId
+
+        // Auto effort: this message's level goes on the session before the send.
+        await applyAutoEffortForTurn({ request: routedRequest, sessionId: runtimeId, text })
 
         await withSessionNotFoundResume(
           runtimeId,

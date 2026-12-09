@@ -1,5 +1,5 @@
 import { skillInvocationText } from '@hermes/shared'
-import { mergeUsage, parseCommandDispatch, parseSlashCommand, randomUuid } from '@hermes/shared'
+import { isReasoningEffort, mergeUsage, parseCommandDispatch, parseSlashCommand, randomUuid } from '@hermes/shared'
 import { type MutableRefObject, useCallback, useRef } from 'react'
 
 import { mergeOlderTranscriptPage } from '@/app/chat/transcript-backfill'
@@ -8,6 +8,7 @@ import { invalidateContextBreakdown } from '@/app/shell/hooks/use-context-breakd
 import { getProfiles } from '@/hermes'
 import type { Translations } from '@/i18n'
 import { translateNow } from '@/i18n/runtime'
+import { isAutoEffort } from '@/lib/auto-effort'
 import { type ChatMessage, toChatMessages } from '@/lib/chat-messages'
 import { sessionTitle } from '@/lib/chat-runtime'
 import {
@@ -27,6 +28,7 @@ import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
 import { applyReasoningSlashResult, reasoningSlashParams } from '@/lib/reasoning-slash'
 import { setSessionYolo } from '@/lib/yolo-session'
+import { enterAutoEffort, leaveAutoEffort } from '@/store/auto-effort'
 import { openCommandPalettePage } from '@/store/command-palette'
 import { markCompressDeferred } from '@/store/compaction'
 import { $composerAttachments, setComposerDraft } from '@/store/composer'
@@ -1072,10 +1074,23 @@ export function useSlashCommand(deps: SlashCommandDeps) {
               return
             }
 
+            // Auto is a desktop pick (store/auto-effort.ts), not a level the gateway holds.
+            if (isAutoEffort(params.value)) {
+              renderSlashOutput(enterAutoEffort(sessionId) ? 'reasoning: auto' : 'error: no model to set Auto for')
+
+              return
+            }
+
             const result = await requestGateway<{ status?: string; value?: string }>('config.set', params)
             const value = result.value || params.value
 
             applyReasoningSlashResult(result.value)
+
+            // A session level typed by hand ends Auto, as a menu pick does.
+            if (params.scope !== 'global' && (value === 'none' || isReasoningEffort(value))) {
+              leaveAutoEffort(sessionId, value)
+            }
+
             // Typed while a reply streams: the owner applies the level from the next turn.
             renderSlashOutput(
               result.status === 'deferred'

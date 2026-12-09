@@ -41,6 +41,7 @@ import { markKeybindHandled } from '@/lib/keybinds/handled-keys'
 import { registerBuiltinActionRunner } from '@/lib/keybinds/plugin-actions'
 import { cachedDeclaredEffortLevels } from '@/lib/model-options'
 import { stepReasoningEffort, writeSessionReasoningEffort } from '@/lib/reasoning-step'
+import { leaveAutoEffort } from '@/store/auto-effort'
 import { openWorktreeDialog } from '@/store/coding-status'
 import { $commandPaletteOpen, openCommandPalettePage, toggleCommandPalette } from '@/store/command-palette'
 import { $activeConnectionId } from '@/store/connections'
@@ -338,6 +339,7 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
 
     markComposerSelectionManual()
     setCurrentReasoningEffort(next)
+    leaveAutoEffort(sessionId, next)
 
     if (!sessionId) {
       return

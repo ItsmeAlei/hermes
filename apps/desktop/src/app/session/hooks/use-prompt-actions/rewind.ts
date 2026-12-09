@@ -25,6 +25,7 @@ import {
   textPart
 } from '@/lib/chat-messages'
 import { readDesktopFileDataUrl } from '@/lib/desktop-fs'
+import { applyAutoEffortForTurn } from '@/store/auto-effort'
 import type { ComposerAttachment } from '@/store/composer'
 import { serverOwnsComposerQueue } from '@/store/composer-queue'
 import type { ConfirmRequest } from '@/store/confirm'
@@ -541,6 +542,15 @@ export async function runRewindSubmit(
   let submissionIdUnsupported = false
 
   const submitTo = async (targetId: string) => {
+    // Auto effort: the re-sent message runs at the level it reads as now.
+    await applyAutoEffortForTurn({
+      request: requestGateway,
+      sessionId: targetId,
+      text,
+      images: allRefs.length - fileRefs.length,
+      files: fileRefs.length
+    })
+
     for (;;) {
       // Staging precedes admission, so a stale runtime id fails here first and
       // the surrounding withSessionNotFoundResume recovers before retrying.

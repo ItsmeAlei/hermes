@@ -1,5 +1,6 @@
 import { atom } from 'nanostores'
 
+import { isAutoEffort } from '@/lib/auto-effort'
 import { persistString, storedString } from '@/lib/storage'
 
 import { notifyError } from './notifications'
@@ -125,7 +126,10 @@ export async function applyModelPreset(
     onFailure?: (dimension: 'effort' | 'speed', confirmed: ModelPreset) => void
   }
 ): Promise<void> {
-  const { effort } = preset
+  // Auto is a desktop pick, never a session level: each send writes the level it
+  // chooses (store/auto-effort.ts), so applying the preset leaves the session's
+  // effort as it is.
+  const effort = isAutoEffort(preset.effort) ? undefined : preset.effort
   const tier = modelPresetServiceTier(preset)
   const fast = tier === undefined ? undefined : tier !== 'normal'
   const primary = ctx.primary ?? true
