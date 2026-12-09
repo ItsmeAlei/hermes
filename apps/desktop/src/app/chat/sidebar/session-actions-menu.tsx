@@ -32,9 +32,7 @@ import { ArchiveOff } from '@/lib/icons'
 import { isSubmitEnter } from '@/lib/ime'
 import { PROFILE_SWATCHES } from '@/lib/profile-color'
 import { exportSession } from '@/lib/session-export'
-import { confirm } from '@/store/confirm'
 import { activeGateway } from '@/store/gateway'
-import { unpinSession } from '@/store/layout'
 import { notify, notifyError } from '@/store/notifications'
 import {
   $portalAgentProjects,
@@ -85,6 +83,8 @@ import { usePortalShell } from '@/store/shell-variant'
 import { canOpenSessionInTerminal, canOpenSessionWindow, openSessionInTerminal } from '@/store/windows'
 
 import type { SessionTitleResponse } from '../../types'
+
+import { confirmDeleteSession } from './confirm-delete-session'
 
 // Rename a session, preferring the gateway's session.title RPC over REST.
 //
@@ -812,39 +812,9 @@ function useSessionActions({
         triggerHaptic('warning')
 
         // Deleting is irreversible (the CLI path asks y/N; the desktop used to
-        // fire instantly on click). Gate it behind an explicit confirm — see
-        // #61470. The dialog owns the delete call, so every surface that routes
-        // through this menu (sidebar rows, tab menus, the chat header) gets the
-        // guard for free.
+        // fire instantly on click), so it goes through the shared confirm.
         if (onDelete) {
-          // The question lives in the shell-level confirm() host, not this
-          // menu: the sidebar unmounts at the narrow breakpoint, and a dialog
-          // owned here would vanish mid-resize. The host keeps it open.
-          //
-          // A PINNED row asks to unpin too: the pins snapshot is a separate
-          // store that a delete eviction never touches, so deleting one
-          // silently left it parked in the Pinned section. The `pinned` prop
-          // already carries the row's pin state (the menu labels its toggle
-          // from it), so the wording needs no extra read here.
-          void confirm({
-            busyLabel: r.deleting,
-            confirmLabel: t.common.delete,
-            description: pinned ? r.deletePinnedDesc(title) : r.deleteDesc(title),
-            destructive: true,
-            doneLabel: r.deleted,
-            onConfirm: async () => {
-              if (pinned) {
-                const row = ownerLookupSessionRows().find(s => sessionMatchesStoredId(s, sessionId))
-
-                if (row) {
-                  unpinSession(sessionPinId(row))
-                }
-              }
-
-              await onDelete()
-            },
-            title: pinned ? r.deletePinnedTitle : r.deleteTitle
-          })
+          void confirmDeleteSession({ onDelete, pinned, sessionId, t, title })
         }
       },
       variant: 'destructive'
