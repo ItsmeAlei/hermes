@@ -660,8 +660,8 @@ export function requestActiveUpdate(): void {
 // without replacing $connection, so the connection identity alone is not enough.
 let versionRequestSeq = 0
 
-/** True when a fresh check found something newer to install. */
-const statusHasUpdate = (status: DesktopUpdateStatus | null): boolean =>
+/** True when a check found something newer to install. */
+export const statusHasUpdate = (status: DesktopUpdateStatus | null): boolean =>
   Boolean(status && !status.error && ((status.behind ?? 0) > 0 || status.updateAvailable))
 
 /**

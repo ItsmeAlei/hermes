@@ -206,6 +206,27 @@ describe('statusbar update channel vocabulary', () => {
   })
 })
 
+describe('statusbar Update button', () => {
+  it('turns warning yellow only while an update is available', () => {
+    act(() => {
+      $updateStatus.set({ behind: 0, supported: true, updateAvailable: false })
+    })
+
+    const current = renderStatusbarItems().statusbarItems.find(item => item.id === 'update-now')
+
+    expect(current?.className).toBeUndefined()
+
+    cleanup()
+    act(() => {
+      $updateStatus.set({ behind: 2, supported: true, updateAvailable: true })
+    })
+
+    const behind = renderStatusbarItems().statusbarItems.find(item => item.id === 'update-now')
+
+    expect(behind?.className).toContain('text-ds-warning')
+  })
+})
+
 describe('statusbar workspace menu — "Open containing folder"', () => {
   it('offers reveal for a local workspace and hides it when the connection is remote', () => {
     $currentCwd.set('/home/me/project')

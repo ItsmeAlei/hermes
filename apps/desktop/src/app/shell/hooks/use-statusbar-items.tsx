@@ -87,6 +87,7 @@ import {
   backendStatusScopeKey,
   checkThenUpdate,
   openUpdateOverlayFor,
+  statusHasUpdate,
   versionScopeKey
 } from '@/store/updates'
 import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
@@ -579,15 +580,26 @@ export function useStatusbarItems({
     const checking = updateNowCheck === 'checking'
     const busy = checking || updateApply.applying || backendUpdateApply.applying
 
+    // Yellow (the warning tone, as "Backend reconnecting…") while either target the
+    // button would update has something newer waiting.
+    const updateDetected =
+      statusHasUpdate(updateStatus) ||
+      (!cloudOwnsUpdates.backend &&
+        backendUpdateStatusScope === backendStatusScopeKey(connection, apiRequestScope) &&
+        statusHasUpdate(backendUpdateStatus))
+
     const title = checking
       ? t.updates.checking
-      : updateNowCheck === 'current'
-        ? t.updates.onLatest
-        : updateNowCheck === 'failed'
-          ? t.updates.cantReach
-          : t.commandCenter.updateHermes
+      : updateDetected
+        ? t.commandCenter.updateHermes
+        : updateNowCheck === 'current'
+          ? t.updates.onLatest
+          : updateNowCheck === 'failed'
+            ? t.updates.cantReach
+            : t.commandCenter.updateHermes
 
     return {
+      className: updateDetected && !busy ? 'text-ds-warning hover:text-ds-warning' : undefined,
       disabled: busy,
       hidden: cloudOwnsUpdates.client,
       icon: busy ? <Loader2 className="size-3 animate-spin" /> : <Codicon name="cloud-download" size="0.75rem" />,
@@ -604,15 +616,21 @@ export function useStatusbarItems({
       variant: 'action'
     }
   }, [
+    apiRequestScope,
     backendUpdateApply.applying,
+    backendUpdateStatus,
+    backendUpdateStatusScope,
+    cloudOwnsUpdates.backend,
     cloudOwnsUpdates.client,
+    connection,
     t.commandCenter.updateHermes,
     t.common.update,
     t.updates.cantReach,
     t.updates.checking,
     t.updates.onLatest,
     updateApply.applying,
-    updateNowCheck
+    updateNowCheck,
+    updateStatus
   ])
 
   const backendVersionItem = useMemo<StatusbarItem | null>(
