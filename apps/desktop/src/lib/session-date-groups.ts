@@ -89,9 +89,9 @@ function headRunCutoffMs(entries: readonly SidebarSessionEntry[], nowMs: number,
 
 // Insert a date divider before each labelled group. The unlabelled head is the
 // newest run of sessions (see headRunCutoffMs); below it, groups are coarse
-// calendar ranges — earlier today → yesterday → earlier this week → last week
-// → earlier this month → month → month + year — one divider per range, never
-// one per day. Whatever group happens to render first is also never labelled.
+// calendar ranges — yesterday → earlier this week → last week → earlier this
+// month → month → month + year — one divider per range, never one per day.
+// Today never gets a divider: all of today stays in the head. Whatever group happens to render first is also never labelled.
 // Branch children inherit their parent cluster's group and never trigger a
 // divider, so a parent→branches block never splits.
 export function groupEntriesByRecency(
@@ -126,6 +126,14 @@ export function groupEntriesByRecency(
     }
 
     const bucket = calendarBucket(ms / SECOND, nowMs, weekStartsOn)
+
+    // No "Earlier today" group: the rest of today joins the unlabelled head.
+    if (bucket.key === 'today') {
+      rows.push({ entry, kind: 'session' })
+      lastKey = '__recent__'
+
+      continue
+    }
 
     if (bucket.key !== lastKey) {
       lastKey = bucket.key

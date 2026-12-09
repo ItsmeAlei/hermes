@@ -71,7 +71,7 @@ describe('groupEntriesByRecency', () => {
     expect(dividerKeys(rows)).toEqual(['yesterday', 'this-week', 'last-week', 'this-month', 'm-2026-4', 'my-2025-11'])
   })
 
-  it('labels the rest of the current day "earlier today" past a real break', () => {
+  it('keeps the rest of the current day in the head (no "earlier today" divider)', () => {
     // Five rapid-fire sessions, a ~4h pause, then more of the same day.
     const rows = group([
       entry(session('a', { last_active: at(2026, 5, 18, 11) })),
@@ -83,8 +83,8 @@ describe('groupEntriesByRecency', () => {
       entry(session('g', { last_active: at(2026, 5, 18, 6, 58) }))
     ])
 
-    expect(rows.findIndex(row => row.kind === 'divider')).toBe(5)
-    expect(dividerKeys(rows)).toEqual(['today'])
+    expect(rows.every(row => row.kind === 'session')).toBe(true)
+    expect(dividerKeys(rows)).toEqual([])
   })
 
   it('never slices a rapid-fire burst mid-run', () => {
