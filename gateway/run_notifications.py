@@ -28,6 +28,7 @@ from gateway.run_shutdown import _delivery_target_key, _log_suppressed, _notice_
 from gateway.run_notifications_update import GatewayUpdateNotificationsMixin
 from gateway.run_notifications_ownership import GatewayNotificationOwnershipMixin, _local_completion_card
 from gateway.run_notifications_restart import GatewayRestartNoticeMixin
+from gateway.home_status_message import GatewayHomeStatusMixin, restart_notices_allowed
 
 # Log-record parity with the origin module.
 logger = logging.getLogger("gateway.run")
@@ -179,7 +180,8 @@ def _watch_notification_metadata(evt: dict, source) -> dict[str, Any]:
     return metadata
 
 
-class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotificationOwnershipMixin, GatewayRestartNoticeMixin):
+class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotificationOwnershipMixin, GatewayRestartNoticeMixin,
+                                GatewayHomeStatusMixin):
     """Process/completion/update notifications, media delivery and async-delegation delivery for GatewayRunner."""
 
     # Coalescing keys: process completions (short-window fan-in) and async delegations (+ parent session).
@@ -519,7 +521,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
                     _served_notice_target_key(
                         profile, platform.value, cfg.home_channel.chat_id, cfg.home_channel.thread_id)
                     for profile, platform, cfg in self._served_home_channel_configs()
-                    if cfg.home_channel and cfg.home_channel.chat_id and cfg.gateway_restart_notification
+                    if cfg.home_channel and cfg.home_channel.chat_id and restart_notices_allowed(platform, cfg)
                 }
                 delivered |= await self._send_home_channel_startup_notifications(skip_targets=delivered)
                 if owed <= delivered:
@@ -552,7 +554,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
             if _served_notice_target_key(profile, platform.value, home.chat_id, home.thread_id) in skipped
         }
         for profile, platform, platform_cfg, home, transport in targets:
-            if not platform_cfg.gateway_restart_notification:
+            if not restart_notices_allowed(platform, platform_cfg):
                 logger.info(
                     "Home-channel startup notification suppressed: %s has gateway_restart_notification=false",
                     platform.value,

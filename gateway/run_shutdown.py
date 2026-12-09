@@ -912,14 +912,15 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
 
     def _restart_notification_allowed(self, platform: Platform) -> bool:
         """False when the platform config sets ``gateway_restart_notification=false``."""
-        platform_cfg = self.config.platforms.get(platform)
-        return platform_cfg is None or bool(platform_cfg.gateway_restart_notification)
+        from gateway.home_status_message import restart_notices_allowed
+        return restart_notices_allowed(platform, self.config.platforms.get(platform))
 
     def _notice_allowed(self, platform: Platform, what: str, platform_cfg=None) -> bool:
         """``_restart_notification_allowed`` with the INFO suppression line for shutdown notices.
         ``platform_cfg`` is a SERVED profile's own platform entry; ``self.config`` is the launch profile's."""
+        from gateway.home_status_message import restart_notices_allowed
         allowed = (self._restart_notification_allowed(platform) if platform_cfg is None
-                   else bool(platform_cfg.gateway_restart_notification))
+                   else restart_notices_allowed(platform, platform_cfg))
         if allowed:
             return True
         logger.info(
@@ -1748,6 +1749,8 @@ class GatewayShutdownMixin(GatewaySessionEndMixin, GatewayHomeShutdownNoticeMixi
         if callable(stop_watchdog):
             await stop_watchdog()
         await self._cancel_secondary_profile_reconnect_tasks()
+        # Telegram's single status message flips to "Offline" (replaces the shutdown notices there).
+        await self._post_home_status_offline()
         # Notify all chats with active agents BEFORE draining — adapters are still connected here.
         await self._notify_active_sessions_of_shutdown()
         # Settle now, not only at exit: a process killed mid-drain (supervisor deadline) has already

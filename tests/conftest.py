@@ -575,6 +575,20 @@ def _official_update_source(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _legacy_restart_notices(request, monkeypatch):
+    """Keep Telegram's old restart/online text notices in tests (``telegram.status_message`` off).
+    Tests of the single Online/Offline/Working status message opt in with
+    ``@pytest.mark.home_status_message``."""
+    if request.node.get_closest_marker("home_status_message"):
+        return
+    try:
+        import gateway.home_status_message as home_status
+    except Exception:
+        return
+    monkeypatch.setattr(home_status, "STATUS_MESSAGE_DEFAULT", False)
+
+
+@pytest.fixture(autouse=True)
 def _wait_for_idle_updates(request, monkeypatch):
     """Keep the upstream restart-when-idle update pause in tests (``updates.pause_running_tasks``
     off). Tests of the pause-and-resume default opt in with ``@pytest.mark.pause_running_tasks``."""
@@ -1372,6 +1386,11 @@ def pytest_configure(config):
         f"{_GATEWAY_LOOKALIKE_MARK}: the test spawns and reaps its own stub "
         "child whose argv matches the gateway runtime matcher; only the "
         "real-gateway spawn check is lifted, os.kill stays guarded.",
+    )
+    config.addinivalue_line(
+        "markers",
+        "home_status_message: keep the shipped Telegram `status_message: true` default (autouse "
+        "fixture `_legacy_restart_notices` turns it off for other tests)",
     )
     config.addinivalue_line(
         "markers",
