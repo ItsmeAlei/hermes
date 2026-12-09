@@ -81,6 +81,15 @@ export const $autoModelDetails = atom<Record<string, AutoModelPickDetail>>({})
 
 const turnEpochBySession = new Map<string, number>()
 
+/** The model Auto last asked each session to switch to (runtime session id). */
+const autoRequestedModel = new Map<string, string>()
+
+/** True when a switch the gateway asks to confirm is Auto's own pick for this
+ *  session while Auto is on: callers apply it silently instead of prompting. */
+export function isAutoModelSwitch(sessionId: null | string | undefined, model: string): boolean {
+  return Boolean(sessionId && model && $autoModelEnabled.get() && autoRequestedModel.get(sessionId) === model)
+}
+
 function nextSessionEpoch(sessionId: string): number {
   const next = (turnEpochBySession.get(sessionId) ?? 0) + 1
 
@@ -392,11 +401,17 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
         return { candidate, pick, switched: false, task }
       }
 
-      // An expensive model wants confirmation: cascade to next ranked candidate rather than blocking send.
+      // Auto's own switches never stop to ask: turning Auto on is the go-ahead for
+      // the models it picks from the person's own list. This pre-confirms only this
+      // session switch (a deferred one too); manual picks and the global setting keep
+      // their large-context / expensive-model prompts.
+      autoRequestedModel.set(sessionId, candidate.model)
+
       const result = await request<{ confirm_required?: boolean } | undefined>('config.set', {
         session_id: sessionId,
         key: 'model',
-        value: `${candidate.model} --provider ${candidate.provider} --session`
+        value: `${candidate.model} --provider ${candidate.provider} --session`,
+        confirm_expensive_model: true
       })
 
       if (!isCurrentSessionEpoch(sessionId, epoch)) {

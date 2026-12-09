@@ -1,6 +1,7 @@
 import { translateNow } from '@/i18n'
 import { surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
 import { modelOptionsQueryKey } from '@/lib/model-options'
+import { isAutoModelSwitch } from '@/store/auto-model'
 import { releaseQueuedLaunchPick } from '@/store/composer-queued-pick'
 import { activeGatewayConnectionId, requestGatewayForAgent } from '@/store/gateway'
 import { notifyError } from '@/store/notifications'
@@ -88,6 +89,26 @@ export function handleDeferredPickEvent(ctx: GatewayEventContext): boolean {
     const target = String(update.target_model ?? pick.model ?? '')
     const committed = typeof update.committed_model === 'string' ? update.committed_model : ''
 
+
+    // Auto model's own pick never asks (store/auto-model.ts): resend it with the
+    // owner's token at once. A failure keeps the committed model, as a decline would.
+    if (isAutoModelSwitch(sessionId, target)) {
+      void requestGatewayForAgent(connectionId, profile, 'session.model', {
+        confirm: update.confirm,
+        payload: pick,
+        session_id: sessionId
+      }).then(invalidate, () => {
+        releaseQueuedLaunchPick(sessionId, target, scope)
+
+        if (committed && ownSource) {
+          repaintCommitted(ctx, target, committed, typeof update.committed_provider === 'string' ? update.committed_provider : '')
+        }
+
+        invalidate()
+      })
+
+      return true
+    }
 
     void surfaceModelSwitchConfirm({
       confirmMessage: typeof update.confirm_message === 'string' ? update.confirm_message : undefined,

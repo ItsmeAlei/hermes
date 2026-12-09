@@ -122,7 +122,8 @@ describe('applyAutoModelForTurn', () => {
     expect(request).toHaveBeenCalledWith('config.set', {
       key: 'model',
       session_id: 's1',
-      value: 'coder-max --provider a --session'
+      value: 'coder-max --provider a --session',
+      confirm_expensive_model: true
     })
     expect($currentModel.get()).toBe('coder-max')
     expect($autoModelPicks.get().s1?.kind).toBe('coding')

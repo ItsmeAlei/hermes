@@ -8,9 +8,11 @@ import type { GatewayEventContext } from './types'
 const notifyError = vi.hoisted(() => vi.fn())
 const surfaceModelSwitchConfirm = vi.hoisted(() => vi.fn(async () => true))
 const requestGatewayForAgent = vi.hoisted(() => vi.fn(async () => ({})))
+const isAutoModelSwitch = vi.hoisted(() => vi.fn(() => false))
 
 vi.mock('@/store/notifications', async importOriginal => ({ ...(await importOriginal<object>()), notifyError }))
 vi.mock('@/lib/guarded-model-switch', () => ({ surfaceModelSwitchConfirm }))
+vi.mock('@/store/auto-model', () => ({ isAutoModelSwitch }))
 vi.mock('@/store/gateway', async importOriginal => ({ ...(await importOriginal<object>()), requestGatewayForAgent }))
 
 function context(payload: Record<string, unknown>, overrides: Record<string, unknown> = {}) {
@@ -126,5 +128,18 @@ describe('handleDeferredPickEvent', () => {
     await vi.waitFor(() => expect(requestGatewayForAgent).toHaveBeenCalled())
     expect(requestGatewayForAgent).toHaveBeenCalledWith(null, 'default', 'session.model', {
       confirm: 'token', payload: { model: 'guarded', provider: 'custom', reasoning: 'high' }, session_id: 's' })
+  })
+
+  it("Auto model's own guarded pick applies silently with the owner token", async () => {
+    isAutoModelSwitch.mockReturnValueOnce(true)
+
+    const { ctx } = context({ confirm: 'token', confirm_message: 'Large context', operation: 'model',
+      payload: { model: 'auto-pick', provider: 'custom' }, session_id: 's', status: 'confirmation_required', target_model: 'auto-pick' })
+
+    expect(handleDeferredPickEvent(ctx)).toBe(true)
+    expect(isAutoModelSwitch).toHaveBeenCalledWith('s', 'auto-pick')
+    expect(surfaceModelSwitchConfirm).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(requestGatewayForAgent).toHaveBeenCalledWith(null, 'default', 'session.model', {
+      confirm: 'token', payload: { model: 'auto-pick', provider: 'custom' }, session_id: 's' }))
   })
 })
