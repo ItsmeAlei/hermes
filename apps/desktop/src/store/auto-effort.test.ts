@@ -10,9 +10,11 @@ import {
   applyAutoEffortForTurn,
   enterAutoEffort,
   isAutoEffortRoute,
+  isSyncedAutoEffortRoute,
   leaveAutoEffort,
   recordAutoEffortPick
 } from './auto-effort'
+import { $autoModelDetails, $autoModelPicks, setAutoModelEnabled } from './auto-model'
 import { $modelPresets, applyModelPreset, getModelPreset, setModelPreset } from './model-presets'
 import { $activeGatewayProfile } from './profile'
 import {
@@ -92,6 +94,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setAutoModelEnabled(false)
+  $autoModelPicks.set({})
+  $autoModelDetails.set({})
   setSessionTileDelegate(null as unknown as SessionTileDelegate)
   vi.restoreAllMocks()
 })
@@ -362,5 +367,44 @@ describe('leaving and entering Auto', () => {
 
     expect(enterAutoEffort('primary')).toBe(false)
     expect($modelPresets.get()).toEqual({})
+  })
+})
+
+describe('synchronized Auto-Model and Auto-Effort', () => {
+  it('syncs effort across Auto-Model switches unless a fixed effort override was saved', async () => {
+    const { calls, request } = recorder()
+
+    setAutoModelEnabled(true)
+    $activeGatewayProfile.set('default')
+    setCurrentProvider('anthropic')
+    setCurrentModel('claude-haiku')
+    setCurrentReasoningEffort('high')
+    queryClient.setQueryData(modelOptionsQueryKey('default', 'primary'), {
+      providers: [
+        {
+          authenticated: true,
+          models: ['claude-haiku', 'claude-coder-opus'],
+          name: 'Anthropic',
+          slug: 'anthropic',
+          capabilities: {
+            'claude-coder-opus': { fast: false, reasoning: true, reasoning_efforts: ['low', 'medium', 'high', 'max'] },
+            'claude-haiku': { fast: true, reasoning: true, reasoning_efforts: ['minimal', 'low', 'medium'] }
+          }
+        }
+      ]
+    })
+
+    expect(isSyncedAutoEffortRoute({}, 'anthropic', 'claude-coder-opus', [], true)).toBe(true)
+    expect(
+      isSyncedAutoEffortRoute({ 'anthropic::claude-coder-opus': { effort: 'low' } }, 'anthropic', 'claude-coder-opus', [], true)
+    ).toBe(false)
+
+    // Even though currentReasoningEffort started at 'high', switching models writes 'config.set:reasoning' unconditionally!
+    const effort = await applyAutoEffortForTurn({ request, sessionId: 'primary', text: HARD })
+
+    expect(['high', 'xhigh', 'max']).toContain(effort)
+    expect(calls.some(call => call.method === 'config.set' && call.params?.key === 'model')).toBe(true)
+    expect(calls.some(call => call.method === 'config.set' && call.params?.key === 'reasoning')).toBe(true)
+    expect($autoModelDetails.get().primary?.effort).toBe(effort)
   })
 })

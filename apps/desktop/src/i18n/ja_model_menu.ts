@@ -39,7 +39,7 @@ export const jaModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}: 残り ${percent}%、${time} にリセット` : `${label}: 残り ${percent}%`,
   unused: '未使用',
-  unusedDropHint: 'ここにドラッグして無効化',
+  unusedDropHint: 'モデルやセクションをここにドラッグして無効化',
   activeDropHint: 'ここにドロップして有効化',
   unusedProviderHint: '無効 — 上にドラッグして有効化'
 }

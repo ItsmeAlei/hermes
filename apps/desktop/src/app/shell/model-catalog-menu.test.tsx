@@ -33,6 +33,7 @@ import { $collapsedProviders } from '@/store/provider-collapse'
 import { $providerOrder } from '@/store/provider-order'
 import { $defaultReasoningEffort } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
+import { $unusedModels } from '@/store/unused-models'
 import { $unusedProviders } from '@/store/unused-providers'
 import type { LocalRuntimeJob } from '@/types/hermes'
 
@@ -84,6 +85,7 @@ beforeEach((): void => {
   $providerOrder.set([])
   $collapsedProviders.set([])
   $unusedProviders.set([])
+  $unusedModels.set([])
   queryClient.setQueryData(localModelsKey(localModelsOwner(), 'jobs'), [])
   // These suites exercise the local-models rows, which ship behind --local.
   $localModelsEnabled.set(true)
@@ -1312,14 +1314,14 @@ describe('UNUSED provider section', () => {
     await screen.findByText('Gemini 2.5')
 
     expect(screen.getByText('Unused')).toBeTruthy()
-    expect(screen.getByText('Drag sections here to disable')).toBeTruthy()
+    expect(screen.getByText('Drag models or sections here to disable')).toBeTruthy()
 
     const search = screen.getByRole('textbox', { name: 'Search models' })
 
     fireEvent.change(search, { target: { value: 'gemini' } })
 
     expect(screen.queryByText('Unused')).toBeNull()
-    expect(screen.queryByText('Drag sections here to disable')).toBeNull()
+    expect(screen.queryByText('Drag models or sections here to disable')).toBeNull()
   })
 
   it('excludes unused providers from models, search, favorites, and custom slug targets, and disables clicking', async () => {
@@ -1427,5 +1429,65 @@ describe('UNUSED provider section', () => {
 
     expect(screen.getByText('Drop here to enable')).toBeTruthy()
     expect(screen.queryByText('No models found')).toBeNull()
+  })
+
+  it('drags an individual model into UNUSED, hides it from search and Favorites, and restores via Alt+ArrowUp', async () => {
+    getGlobalModelOptions.mockResolvedValue({
+      providers: [
+        { models: ['gemini-2.5-flash', 'gemini-3.1-pro'], name: 'Google', slug: 'google' },
+        { models: ['gpt-5'], name: 'OpenAI API', slug: 'openai-api' }
+      ]
+    })
+    toggleFavoriteModel('google', 'gemini-2.5-flash')
+
+    renderMenu()
+    await screen.findByText('Gemini 2.5')
+
+    const rectFor = (top: number, height = 36): DOMRect =>
+      ({
+        bottom: top + height,
+        height,
+        left: 0,
+        right: 260,
+        toJSON: () => ({}),
+        top,
+        width: 260,
+        x: 0,
+        y: top
+      }) as DOMRect
+
+    const menu = screen.getByRole('menu')
+    const doc = menu.ownerDocument
+    const activeZone = menu.querySelector<HTMLElement>('[data-model-picker-drop-zone="active"]')!
+    const unusedZone = menu.querySelector<HTMLElement>('[data-model-picker-drop-zone="unused"]')!
+    const geminiRow = menu.querySelector<HTMLElement>('[data-model-row="google::gemini-2.5-flash"]')!
+
+    vi.spyOn(geminiRow.parentElement!, 'getBoundingClientRect').mockImplementation(() => rectFor(10, 28))
+    vi.spyOn(activeZone, 'getBoundingClientRect').mockImplementation(() => rectFor(40, 140))
+    vi.spyOn(unusedZone, 'getBoundingClientRect').mockImplementation(() => rectFor(200, 80))
+
+    fireEvent.pointerDown(geminiRow, { button: 0, clientX: 50, clientY: 20, isPrimary: true, pointerId: 2 })
+    fireEvent.pointerMove(doc, { button: 0, clientX: 50, clientY: 120, isPrimary: true, pointerId: 2 })
+    fireEvent.pointerMove(doc, { button: 0, clientX: 50, clientY: 230, isPrimary: true, pointerId: 2 })
+    fireEvent.pointerUp(doc, { button: 0, clientX: 50, clientY: 230, isPrimary: true, pointerId: 2 })
+
+    await waitFor(() => expect($unusedModels.get()).toEqual(['google::gemini-2.5-flash']))
+    expect(menu.querySelector('[data-model-row="google::gemini-2.5-flash"]')).toBeNull()
+    expect(menu.querySelector('[data-unused-model="google::gemini-2.5-flash"]')).toBeTruthy()
+    // Sibling active model under Google remains visible.
+    expect(menu.querySelector('[data-model-row="google::gemini-3.1-pro"]')).toBeTruthy()
+
+    // Searching does not return the unused model.
+    const search = screen.getByRole('textbox', { name: 'Search models' })
+
+    fireEvent.change(search, { target: { value: 'gemini-2.5-flash' } })
+    expect(await screen.findByText('No models found')).toBeTruthy()
+
+    fireEvent.change(search, { target: { value: '' } })
+    const unusedModelRow = menu.querySelector<HTMLElement>('[data-unused-model="google::gemini-2.5-flash"]')!
+
+    fireEvent.keyDown(unusedModelRow, { altKey: true, key: 'ArrowUp' })
+    await waitFor(() => expect($unusedModels.get()).toEqual([]))
+    expect(menu.querySelector('[data-model-row="google::gemini-2.5-flash"]')).toBeTruthy()
   })
 })

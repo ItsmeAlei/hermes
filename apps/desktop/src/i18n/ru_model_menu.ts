@@ -39,7 +39,7 @@ export const ruModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}: осталось ${percent}%, сброс в ${time}` : `${label}: осталось ${percent}%`,
   unused: 'Неиспользуемые',
-  unusedDropHint: 'Перетащите разделы сюда, чтобы отключить',
+  unusedDropHint: 'Перетащите модели или разделы сюда, чтобы отключить',
   activeDropHint: 'Перетащите сюда, чтобы включить',
   unusedProviderHint: 'Отключено — перетащите наверх, чтобы включить'
 }

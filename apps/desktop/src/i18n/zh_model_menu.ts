@@ -37,7 +37,7 @@ export const zhModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}：剩余 ${percent}%，${time} 重置` : `${label}：剩余 ${percent}%`,
   unused: '未使用',
-  unusedDropHint: '将分组拖到此处即可禁用',
+  unusedDropHint: '将模型或分组拖到此处即可禁用',
   activeDropHint: '拖放到此处即可启用',
   unusedProviderHint: '已禁用 — 拖回上方即可启用'
 }

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from '@/lib/query-client'
 
 import {
+  $autoModelDetails,
   $autoModelPicks,
   applyAutoModelForTurn,
   autoModelPool,
@@ -11,6 +12,8 @@ import {
   setAutoModelEnabled
 } from './auto-model'
 import { $activeSessionId, $currentModel, $currentProvider } from './session'
+import { $unusedModels } from './unused-models'
+import { $unusedProviders } from './unused-providers'
 
 const provider = (slug: string, models: string[], extra: Partial<ModelOptionProvider> = {}): ModelOptionProvider => ({
   slug,
@@ -33,6 +36,9 @@ const catalog = [
 afterEach(() => {
   setAutoModelEnabled(false)
   $autoModelPicks.set({})
+  $autoModelDetails.set({})
+  $unusedProviders.set([])
+  $unusedModels.set([])
   queryClient.clear()
 })
 
@@ -55,6 +61,33 @@ describe('autoModelPool', () => {
     ]
 
     expect(autoModelPool(limited, 'a', [], null).map(c => c.model)).toEqual(['x'])
+  })
+
+  it('strictly excludes UNUSED providers and UNUSED individual models including Favorites and -fast siblings', () => {
+    const multi = [
+      provider('a', ['coder-max', 'chat-mini']),
+      provider('b', ['claude-sonnet', 'gemini-pro'])
+    ]
+
+    expect(
+      autoModelPool(
+        multi,
+        'a',
+        ['a::coder-max', 'b::claude-sonnet', 'a::chat-mini'],
+        null,
+        ['b'],
+        ['a::coder-max-fast']
+      ).map(c => `${c.provider}::${c.model}`)
+    ).toEqual(['chat-mini'].map(m => `a::${m}`))
+  })
+
+  it('cascades across other healthy providers when current provider is unused or exhausted', () => {
+    const multi = [
+      provider('a', ['chat-mini'], { limit: { scope: 'account' } }),
+      provider('b', ['claude-sonnet'])
+    ]
+
+    expect(autoModelPool(multi, 'a', [], null).map(c => `${c.provider}::${c.model}`)).toEqual(['b::claude-sonnet'])
   })
 })
 
@@ -121,5 +154,36 @@ describe('applyAutoModelForTurn', () => {
     const request = vi.fn()
 
     expect(await applyAutoModelForTurn({ request, sessionId: 's1', text: 'refactor submit.ts' })).toBeNull()
+  })
+
+  it('never picks a model placed in UNUSED even when starred in Favorites', async () => {
+    seed()
+    setAutoModelEnabled(true)
+    $unusedModels.set(['a::coder-max'])
+    const request = vi.fn().mockResolvedValue({})
+
+    const pick = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'refactor submit.ts cleanly with unit tests'
+    })
+
+    expect(pick?.model).not.toBe('coder-max')
+    expect(pick?.model).toBe('big-pro')
+  })
+
+  it('cascades to the next ranked candidate when top choice requires confirmation', async () => {
+    seed()
+    setAutoModelEnabled(true)
+    const request = async <T>(_method: string, params?: Record<string, unknown>): Promise<T> =>
+      (String(params?.value).startsWith('coder-max ') ? { confirm_required: true } : {}) as T
+
+    const pick = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'refactor submit.ts cleanly with tests'
+    })
+
+    expect(pick).toEqual({ kind: 'coding', model: 'big-pro', provider: 'a' })
   })
 })

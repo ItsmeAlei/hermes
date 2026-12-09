@@ -39,7 +39,7 @@ export const frModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label} : ${percent} % restant, réinitialisation ${time}` : `${label} : ${percent} % restant`,
   unused: 'Inutilisés',
-  unusedDropHint: 'Glissez des sections ici pour les désactiver',
+  unusedDropHint: 'Glissez des modèles ou sections ici pour les désactiver',
   activeDropHint: 'Déposez ici pour activer',
   unusedProviderHint: 'Désactivé — glissez vers le haut pour activer'
 }

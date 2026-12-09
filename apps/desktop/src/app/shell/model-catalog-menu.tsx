@@ -7,6 +7,7 @@ import {
   type DragStartEvent,
   PointerSensor,
   pointerWithin,
+  useDraggable,
   useDroppable,
   useSensor,
   useSensors
@@ -93,6 +94,15 @@ import { $collapsedProviders, toggleCollapsedProvider } from '@/store/provider-c
 import { moveProvider, saveProviderOrder } from '@/store/provider-order'
 import { $defaultReasoningEffort } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
+import {
+  $unusedModels,
+  isModelOrProviderUnused,
+  markModelUnused,
+  parseUnusedModelKey,
+  reorderUnusedModels,
+  restoreUnusedModel,
+  unusedModelKey
+} from '@/store/unused-models'
 import { $unusedProviders, markProviderUnused, reorderUnusedProviders, restoreUnusedProvider } from '@/store/unused-providers'
 import type { LocalModelLoadProgress, LocalRuntimeJob } from '@/types/hermes'
 
@@ -236,6 +246,7 @@ export interface ModelMenuController {
 /** Auto model on a chat surface: `on` while Auto picks the model per message,
  *  `picked` = what it chose for this chat's latest message, when known. */
 export interface AutoModelControl {
+  effort?: string
   on: boolean
   picked?: { kind: string; model: string; provider: string }
   set: (on: boolean) => void
@@ -244,8 +255,10 @@ export interface AutoModelControl {
 const AUTO_KIND_LABEL: Record<string, string> = {
   chat: 'Quick chat',
   coding: 'Coding',
+  creative: 'Writing',
   'long-context': 'Long context',
-  reasoning: 'Reasoning'
+  reasoning: 'Reasoning',
+  vision: 'Vision'
 }
 
 /** The "Auto" row at the very top of the catalog: picks the best of the
@@ -253,7 +266,7 @@ const AUTO_KIND_LABEL: Record<string, string> = {
 function AutoModelRow({ control }: { control: AutoModelControl }): ReactElement {
   const hint = control.on
     ? control.picked
-      ? `${AUTO_KIND_LABEL[control.picked.kind] ?? control.picked.kind} · ${displayModelName(control.picked.model)}`
+      ? `${AUTO_KIND_LABEL[control.picked.kind] ?? control.picked.kind}${control.effort ? ` (${control.effort})` : ''} · ${displayModelName(control.picked.model)}`
       : 'Picks per message'
     : 'Best model for each message'
 
@@ -425,6 +438,7 @@ export function ModelCatalogMenu({
 
   const pickerProviders = usePickerProviders({ customModels, localModelsShown, providers })
   const unusedProviders = useStore($unusedProviders)
+  const unusedModels = useStore($unusedModels)
   const unusedSet = useMemo(() => new Set(unusedProviders), [unusedProviders])
   const activePickerProviders = useMemo(
     () => pickerProviders.filter(provider => !unusedSet.has(provider.slug)),
@@ -489,9 +503,54 @@ export function ModelCatalogMenu({
       .sort((a, b) => (unusedRank.get(a.slug) ?? 0) - (unusedRank.get(b.slug) ?? 0))
   }, [pickerProviders, unusedProviders, unusedSet, current.provider, downloads.length])
 
+  const disabledModels = useMemo(() => {
+    const resolved: { family: ModelFamily; key: string; provider: ModelOptionProvider }[] = []
+    const seen = new Set<string>()
+
+    for (const rawKey of unusedModels) {
+      const parsed = parseUnusedModelKey(rawKey)
+
+      if (!parsed || unusedSet.has(parsed.provider)) {
+        continue
+      }
+
+      const provider = pickerProviders.find(p => p.slug === parsed.provider)
+
+      if (!provider) {
+        continue
+      }
+
+      const family = collapseModelFamilies(provider.models ?? []).find(
+        candidate =>
+          unusedModelKey(provider.slug, candidate.id) === rawKey ||
+          familyModelIds(candidate).some(id => `${provider.slug}::${id}` === rawKey)
+      )
+
+      if (!family) {
+        continue
+      }
+
+      const canonical = unusedModelKey(provider.slug, family.id)
+
+      if (!seen.has(canonical)) {
+        seen.add(canonical)
+        resolved.push({ family, key: canonical, provider })
+      }
+    }
+
+    return resolved
+  }, [pickerProviders, unusedModels, unusedSet])
+
   const favoriteRows = useMemo(
-    () => (q ? [] : resolveFavoriteRows(activeProviders, favoriteKeys, portal && (filterState.favoritesOnly || filterState.sort !== 'alphabetical'))),
-    [activeProviders, favoriteKeys, q, portal, filterState.favoritesOnly, filterState.sort]
+    () =>
+      q
+        ? []
+        : resolveFavoriteRows(
+            activeProviders,
+            favoriteKeys,
+            portal && (filterState.favoritesOnly || filterState.sort !== 'alphabetical')
+          ).filter(({ family, provider }) => !isModelOrProviderUnused(provider.slug, family.id, unusedProviders, unusedModels)),
+    [activeProviders, favoriteKeys, q, portal, filterState.favoritesOnly, filterState.sort, unusedProviders, unusedModels]
   )
 
   // The same rows are dropped from the provider groups, so no model is ever
@@ -511,9 +570,10 @@ export function ModelCatalogMenu({
         { model: current.model, provider: current.provider },
         shownKeys,
         q ? null : favoriteSet,
-        !(portal && filterState.favoritesOnly)
+        !(portal && filterState.favoritesOnly),
+        unusedModels
       ),
-    [activeProviders, search, current.model, current.provider, shownKeys, q, favoriteSet, portal, filterState]
+    [activeProviders, search, current.model, current.provider, shownKeys, q, favoriteSet, portal, filterState, unusedModels]
   )
 
   // Presets are searchable rows like everything else — an unfiltered preset
@@ -525,7 +585,8 @@ export function ModelCatalogMenu({
   )
 
   const hideCatalog = slugEntry && !search
-  const showUnusedSection = !q && !hideCatalog && (groups.length > 0 || disabledProviders.length > 0)
+  const hasUnusedItems = disabledProviders.length > 0 || disabledModels.length > 0
+  const showUnusedSection = !q && !hideCatalog && (groups.length > 0 || hasUnusedItems)
 
   // The scrolling catalog list only mounts when it has rows; otherwise a
   // section below it (MoA, custom slug) would sit under two separators.
@@ -533,7 +594,7 @@ export function ModelCatalogMenu({
   // groups but no group rows, and the section must still paint.
   const hasList =
     !hideCatalog &&
-    (groups.length > 0 || shownDownloads.length > 0 || favoriteRows.length > 0 || (!q && disabledProviders.length > 0))
+    (groups.length > 0 || shownDownloads.length > 0 || favoriteRows.length > 0 || (!q && hasUnusedItems))
 
   // A typed id no provider lists is still a model to the backend. Offer it as
   // a row per configured provider (the current one first) so a slug the
@@ -625,19 +686,26 @@ export function ModelCatalogMenu({
 
   const overrideIndex = kbOverride === null ? -1 : kbRows.findIndex(row => row.key === kbOverride)
   const kbIndex = overrideIndex >= 0 ? overrideIndex : autoIndex
-  // Provider groups reorder or move into/out of UNUSED by dragging their
-  // header (or Alt+arrow). Not while searching: the list is matches, not the groups.
+  // Provider groups and individual models reorder or move into/out of UNUSED by
+  // dragging (or Alt+arrow). Not while searching: the list is matches, not groups.
   const groupSlugs = groups.map(group => group.provider.slug)
   const unusedGroupSlugs = disabledProviders.map(provider => provider.slug)
-  const groupsDraggable = !search && groupSlugs.length + unusedGroupSlugs.length > 0
+  const unusedModelDragIds = disabledModels.map(({ family, provider }) => modelDragId(provider.slug, family.id))
+  const groupsDraggable = !search && groupSlugs.length + unusedGroupSlugs.length + unusedModelDragIds.length > 0
   const groupsReorderable = !search && groupSlugs.length > 1
-  // A small move drags; a click still collapses the group.
-  const groupDragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  // The click that ends a pointer drag lands on the header it started on;
-  // swallow it so dropping a group does not also collapse it.
+  // 6px activation constraint keeps normal clicks & Shift+clicks separate from drags.
+  const groupDragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  // The click that ends a pointer drag lands on the row/header it started on;
+  // swallow it so dropping an item does not also collapse or select it.
   const groupDragClickRef = useRef(false)
-  const [activeDragSlug, setActiveDragSlug] = useState<string | null>(null)
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overDropId, setOverDropId] = useState<string | null>(null)
+  const activeDragIsUnused =
+    activeDragId !== null && (unusedSet.has(activeDragId) || unusedModelDragIds.includes(activeDragId))
+  const overIsUnusedTarget =
+    overDropId === UNUSED_DROP_ID ||
+    (overDropId !== null && (unusedSet.has(overDropId) || unusedModelDragIds.includes(overDropId)))
+  const overIsActiveTarget = overDropId === ACTIVE_DROP_ID || (overDropId !== null && !overIsUnusedTarget)
 
   const groupCollisionDetection: CollisionDetection = args => {
     const pointerHits = pointerWithin(args)
@@ -653,7 +721,7 @@ export function ModelCatalogMenu({
 
   const handleGroupDragStart = ({ active }: DragStartEvent) => {
     groupDragClickRef.current = true
-    setActiveDragSlug(String(active.id))
+    setActiveDragId(String(active.id))
   }
 
   const handleGroupDragOver = ({ over }: DragOverEvent) => {
@@ -662,7 +730,7 @@ export function ModelCatalogMenu({
 
   const handleGroupDragCancel = () => {
     groupDragClickRef.current = false
-    setActiveDragSlug(null)
+    setActiveDragId(null)
     setOverDropId(null)
   }
 
@@ -670,13 +738,14 @@ export function ModelCatalogMenu({
     window.setTimeout(() => {
       groupDragClickRef.current = false
     }, 0)
-    setActiveDragSlug(null)
+    setActiveDragId(null)
     setOverDropId(null)
 
     const action = resolveProviderDragAction({
       activeId: String(active.id),
       activeSlugs: groupSlugs,
       overId: over ? String(over.id) : null,
+      unusedModelIds: unusedModelDragIds,
       unusedSlugs: unusedGroupSlugs
     })
 
@@ -689,6 +758,12 @@ export function ModelCatalogMenu({
       saveProviderOrder(action.nextOrder)
     } else if (action.kind === 'reorder-unused') {
       reorderUnusedProviders(action.nextUnused)
+    } else if (action.kind === 'disable-model') {
+      markModelUnused(action.provider, action.model)
+    } else if (action.kind === 'enable-model') {
+      restoreUnusedModel(action.provider, action.model)
+    } else if (action.kind === 'reorder-unused-models') {
+      reorderUnusedModels(action.nextUnusedModels)
     }
   }
 
@@ -935,7 +1010,7 @@ export function ModelCatalogMenu({
         moaPresets.length === 0 &&
         shownDownloads.length === 0 &&
         !customSlug &&
-        (Boolean(q) || disabledProviders.length === 0) ? (
+        (Boolean(q) || !hasUnusedItems) ? (
         <DropdownMenuItem className={dropdownMenuRow} disabled>
           {copy.noModels}
         </DropdownMenuItem>
@@ -944,36 +1019,6 @@ export function ModelCatalogMenu({
           {/* Auto model sits above everything, Favorites included. Hidden while
               searching: a query is a request for a specific model. */}
           {controller.autoModel && !q ? <AutoModelRow control={controller.autoModel} /> : null}
-          {/* Favorites first — the shortcut the star exists for. The section
-              paints nothing with no favorites, and nothing while searching,
-              where every match is listed in its provider's place instead. */}
-          {favoriteRows.length > 0 ? (
-            <DropdownMenuGroup className="py-0.5">
-              <DropdownMenuLabel className={catalogGroupLabel} data-model-picker-heading="true">{copy.favorites}</DropdownMenuLabel>
-              {favoriteRows.map(({ family, provider }, index) => (
-                <Fragment key={`${provider.slug}:${family.id}`}>
-                  {favoritesSpanProviders && favoriteRows[index - 1]?.provider.slug !== provider.slug ? (
-                    <DropdownMenuLabel className={favoriteProviderLabel} data-model-picker-heading="subheading">
-                      {providerDisplayName(provider.name)}
-                    </DropdownMenuLabel>
-                  ) : null}
-                  <ModelFamilyRow
-                    controller={controller}
-                    current={current}
-                    defaultEffort={defaultEffort}
-                    family={family}
-                    favorite
-                    kbProps={kbRowProps(`${provider.slug}:${family.id}`)}
-                    loadingModels={loadingModels}
-                    onSelect={selectFamily}
-                    onSubOpenChange={handleSubOpenChange}
-                    provider={provider}
-                    search={search}
-                  />
-                </Fragment>
-              ))}
-            </DropdownMenuGroup>
-          ) : null}
           <DndContext
             collisionDetection={groupCollisionDetection}
             onDragCancel={handleGroupDragCancel}
@@ -982,14 +1027,50 @@ export function ModelCatalogMenu({
             onDragStart={handleGroupDragStart}
             sensors={groupDragSensors}
           >
+            {/* Favorites first — the shortcut the star exists for. The section
+                paints nothing with no favorites, and nothing while searching,
+                where every match is listed in its provider's place instead. */}
+            {favoriteRows.length > 0 ? (
+              <DropdownMenuGroup className="py-0.5">
+                <DropdownMenuLabel className={catalogGroupLabel} data-model-picker-heading="true">{copy.favorites}</DropdownMenuLabel>
+                {favoriteRows.map(({ family, provider }, index) => (
+                  <Fragment key={`${provider.slug}:${family.id}`}>
+                    {favoritesSpanProviders && favoriteRows[index - 1]?.provider.slug !== provider.slug ? (
+                      <DropdownMenuLabel className={favoriteProviderLabel} data-model-picker-heading="subheading">
+                        {providerDisplayName(provider.name)}
+                      </DropdownMenuLabel>
+                    ) : null}
+                    <DraggableModelRow disabled={!groupsDraggable} id={modelDragId(provider.slug, family.id)}>
+                      {dragProps => (
+                        <ModelFamilyRow
+                          controller={controller}
+                          current={current}
+                          defaultEffort={defaultEffort}
+                          dragProps={dragProps}
+                          family={family}
+                          favorite
+                          groupDragClickRef={groupDragClickRef}
+                          kbProps={kbRowProps(`${provider.slug}:${family.id}`)}
+                          loadingModels={loadingModels}
+                          onSelect={selectFamily}
+                          onSubOpenChange={handleSubOpenChange}
+                          provider={provider}
+                          search={search}
+                        />
+                      )}
+                    </DraggableModelRow>
+                  </Fragment>
+                ))}
+              </DropdownMenuGroup>
+            ) : null}
             <DroppableProviderZone
-              activeHighlight={activeDragSlug !== null && unusedSet.has(activeDragSlug) && (overDropId === ACTIVE_DROP_ID || (overDropId !== null && groupSlugs.includes(overDropId)))}
+              activeHighlight={activeDragIsUnused && overIsActiveTarget}
               disabled={!groupsDraggable}
               id={ACTIVE_DROP_ID}
               zoneName="active"
             >
               <SortableContext items={groupSlugs} strategy={verticalListSortingStrategy}>
-                {groups.length === 0 && disabledProviders.length > 0 ? (
+                {groups.length === 0 && hasUnusedItems ? (
                   <div className="px-2 py-1.5 text-[0.6875rem] text-(--ui-text-tertiary)">{copy.activeDropHint}</div>
                 ) : null}
                 {groups.map(group => {
@@ -1070,19 +1151,25 @@ export function ModelCatalogMenu({
                                     {sectionTitle(group, familyIdx, copyPicker)}
                                   </DropdownMenuLabel>
                                 ) : null}
-                                <ModelFamilyRow
-                                  controller={controller}
-                                  current={current}
-                                  defaultEffort={defaultEffort}
-                                  family={family}
-                                  favorite={favoriteSet.has(favoriteModelKey(group.provider.slug, family.id))}
-                                  kbProps={kbRowProps(`${group.provider.slug}:${family.id}`)}
-                                  loadingModels={loadingModels}
-                                  onSelect={selectFamily}
-                                  onSubOpenChange={handleSubOpenChange}
-                                  provider={group.provider}
-                                  search={search}
-                                />
+                                <DraggableModelRow disabled={!groupsDraggable} id={modelDragId(group.provider.slug, family.id)}>
+                                  {dragProps => (
+                                    <ModelFamilyRow
+                                      controller={controller}
+                                      current={current}
+                                      defaultEffort={defaultEffort}
+                                      dragProps={dragProps}
+                                      family={family}
+                                      favorite={favoriteSet.has(favoriteModelKey(group.provider.slug, family.id))}
+                                      groupDragClickRef={groupDragClickRef}
+                                      kbProps={kbRowProps(`${group.provider.slug}:${family.id}`)}
+                                      loadingModels={loadingModels}
+                                      onSelect={selectFamily}
+                                      onSubOpenChange={handleSubOpenChange}
+                                      provider={group.provider}
+                                      search={search}
+                                    />
+                                  )}
+                                </DraggableModelRow>
                               </Fragment>
                             ))}
                           {!collapsed &&
@@ -1101,11 +1188,7 @@ export function ModelCatalogMenu({
               <>
                 <DropdownMenuSeparator className="mx-0" />
                 <DroppableProviderZone
-                  activeHighlight={
-                    activeDragSlug !== null &&
-                    !unusedSet.has(activeDragSlug) &&
-                    (overDropId === UNUSED_DROP_ID || (overDropId !== null && unusedSet.has(overDropId)))
-                  }
+                  activeHighlight={activeDragId !== null && !activeDragIsUnused && overIsUnusedTarget}
                   disabled={!groupsDraggable}
                   id={UNUSED_DROP_ID}
                   zoneName="unused"
@@ -1116,32 +1199,68 @@ export function ModelCatalogMenu({
                   >
                     {copy.unused}
                   </DropdownMenuLabel>
-                  {disabledProviders.length === 0 ? (
+                  {!hasUnusedItems ? (
                     <div className="px-2 py-1 text-[0.6875rem] text-(--ui-text-tertiary)">{copy.unusedDropHint}</div>
                   ) : (
-                    <SortableContext items={unusedGroupSlugs} strategy={verticalListSortingStrategy}>
-                      {disabledProviders.map((provider, index) => (
-                        <SortableUnusedProviderRow
-                          disabled={!groupsDraggable}
-                          hint={copy.unusedProviderHint}
-                          key={provider.slug}
-                          onKeyboardMove={step => {
-                            if (step < 0 && index === 0) {
-                              restoreUnusedProvider(provider.slug)
-                              saveProviderOrder([...groupSlugs, provider.slug])
-                              return
-                            }
+                    <>
+                      {disabledProviders.length > 0 ? (
+                        <SortableContext items={unusedGroupSlugs} strategy={verticalListSortingStrategy}>
+                          {disabledProviders.map((provider, index) => (
+                            <SortableUnusedProviderRow
+                              disabled={!groupsDraggable}
+                              hint={copy.unusedProviderHint}
+                              key={provider.slug}
+                              onKeyboardMove={step => {
+                                if (step < 0 && index === 0) {
+                                  restoreUnusedProvider(provider.slug)
+                                  saveProviderOrder([...groupSlugs, provider.slug])
+                                  return
+                                }
 
-                            const nextIndex = index + step
+                                const nextIndex = index + step
 
-                            if (nextIndex >= 0 && nextIndex < unusedGroupSlugs.length) {
-                              reorderUnusedProviders(arrayMove(unusedGroupSlugs, index, nextIndex))
-                            }
-                          }}
-                          provider={provider}
-                        />
-                      ))}
-                    </SortableContext>
+                                if (nextIndex >= 0 && nextIndex < unusedGroupSlugs.length) {
+                                  reorderUnusedProviders(arrayMove(unusedGroupSlugs, index, nextIndex))
+                                }
+                              }}
+                              provider={provider}
+                            />
+                          ))}
+                        </SortableContext>
+                      ) : null}
+                      {disabledModels.length > 0 ? (
+                        <SortableContext items={unusedModelDragIds} strategy={verticalListSortingStrategy}>
+                          {disabledModels.map(({ family, provider }, index) => (
+                            <SortableUnusedModelRow
+                              disabled={!groupsDraggable}
+                              dragId={modelDragId(provider.slug, family.id)}
+                              family={family}
+                              hint={copy.unusedProviderHint}
+                              key={`${provider.slug}::${family.id}`}
+                              onKeyboardMove={step => {
+                                if (step < 0 && index === 0) {
+                                  restoreUnusedModel(provider.slug, family.id)
+                                  return
+                                }
+
+                                const nextIndex = index + step
+
+                                if (nextIndex >= 0 && nextIndex < disabledModels.length) {
+                                  reorderUnusedModels(
+                                    arrayMove(
+                                      disabledModels.map(item => item.key),
+                                      index,
+                                      nextIndex
+                                    )
+                                  )
+                                }
+                              }}
+                              provider={provider}
+                            />
+                          ))}
+                        </SortableContext>
+                      ) : null}
+                    </>
                   )}
                 </DroppableProviderZone>
               </>
@@ -1223,41 +1342,91 @@ export { dropdownMenuRow }
 
 export const ACTIVE_DROP_ID = '__model-picker-active-zone__'
 export const UNUSED_DROP_ID = '__model-picker-unused-zone__'
+export const MODEL_DRAG_PREFIX = 'model:'
+
+export function modelDragId(providerSlug: string, modelId: string): string {
+  return `${MODEL_DRAG_PREFIX}${providerSlug}::${modelId}`
+}
+
+export function parseModelDragId(id: string): { model: string; provider: string } | null {
+  if (!id.startsWith(MODEL_DRAG_PREFIX)) {
+    return null
+  }
+
+  return parseUnusedModelKey(id.slice(MODEL_DRAG_PREFIX.length))
+}
 
 export type ProviderDragAction =
   | { kind: 'disable'; slug: string }
+  | { kind: 'disable-model'; model: string; provider: string }
   | { kind: 'enable'; nextOrder: string[]; slug: string }
+  | { kind: 'enable-model'; model: string; provider: string }
   | { kind: 'none' }
   | { kind: 'reorder-active'; nextOrder: string[] }
   | { kind: 'reorder-unused'; nextUnused: string[] }
+  | { kind: 'reorder-unused-models'; nextUnusedModels: string[] }
 
-/** Resolve what dropping a provider header on `overId` should do. Pure so it can
- *  be tested directly alongside interactive pointer drags. */
+/** Resolve what dropping a provider header or model row on `overId` should do. Pure so
+ *  it can be tested directly alongside interactive pointer drags. */
 export function resolveProviderDragAction({
   activeId,
   activeSlugs,
   overId,
+  unusedModelIds = [],
   unusedSlugs
 }: {
   activeId: string
   activeSlugs: readonly string[]
   overId: null | string
+  unusedModelIds?: readonly string[]
   unusedSlugs: readonly string[]
 }): ProviderDragAction {
   if (!overId || activeId === overId) {
     return { kind: 'none' }
   }
 
+  const activeModel = parseModelDragId(activeId)
+  const overIsUnusedModel = unusedModelIds.includes(overId)
+  const overIsUnused = overId === UNUSED_DROP_ID || unusedSlugs.includes(overId) || overIsUnusedModel
+  const overIsActiveModel = parseModelDragId(overId) !== null && !overIsUnusedModel
+  const overIsActive = overId === ACTIVE_DROP_ID || activeSlugs.includes(overId) || overIsActiveModel
+
+  if (activeModel) {
+    const activeIsUnused = unusedModelIds.includes(activeId)
+
+    if (!activeIsUnused && overIsUnused) {
+      return { kind: 'disable-model', model: activeModel.model, provider: activeModel.provider }
+    }
+
+    if (activeIsUnused && overIsActive) {
+      return { kind: 'enable-model', model: activeModel.model, provider: activeModel.provider }
+    }
+
+    if (activeIsUnused && overIsUnusedModel) {
+      const from = unusedModelIds.indexOf(activeId)
+      const to = unusedModelIds.indexOf(overId)
+
+      if (from >= 0 && to >= 0 && from !== to) {
+        return {
+          kind: 'reorder-unused-models',
+          nextUnusedModels: arrayMove([...unusedModelIds], from, to).map(entry =>
+            entry.slice(MODEL_DRAG_PREFIX.length)
+          )
+        }
+      }
+    }
+
+    return { kind: 'none' }
+  }
+
   const activeIsUnused = unusedSlugs.includes(activeId)
-  const overIsUnused = overId === UNUSED_DROP_ID || unusedSlugs.includes(overId)
-  const overIsActive = overId === ACTIVE_DROP_ID || activeSlugs.includes(overId)
 
   if (!activeIsUnused && overIsUnused) {
     return { kind: 'disable', slug: activeId }
   }
 
   if (activeIsUnused && overIsActive) {
-    const targetIndex = overId === ACTIVE_DROP_ID ? activeSlugs.length : activeSlugs.indexOf(overId)
+    const targetIndex = overId === ACTIVE_DROP_ID || overIsActiveModel ? activeSlugs.length : activeSlugs.indexOf(overId)
     const index = targetIndex >= 0 ? targetIndex : activeSlugs.length
 
     return {
@@ -1267,7 +1436,7 @@ export function resolveProviderDragAction({
     }
   }
 
-  if (!activeIsUnused && overIsActive && overId !== ACTIVE_DROP_ID) {
+  if (!activeIsUnused && overIsActive && overId !== ACTIVE_DROP_ID && !overIsActiveModel) {
     const from = activeSlugs.indexOf(activeId)
     const to = activeSlugs.indexOf(overId)
 
@@ -1276,7 +1445,7 @@ export function resolveProviderDragAction({
     }
   }
 
-  if (activeIsUnused && overIsUnused && overId !== UNUSED_DROP_ID) {
+  if (activeIsUnused && overIsUnused && overId !== UNUSED_DROP_ID && !overIsUnusedModel) {
     const from = unusedSlugs.indexOf(activeId)
     const to = unusedSlugs.indexOf(overId)
 
@@ -1286,6 +1455,95 @@ export function resolveProviderDragAction({
   }
 
   return { kind: 'none' }
+}
+
+interface DraggableModelProps {
+  isDragging: boolean
+  listeners: ReturnType<typeof useDraggable>['listeners']
+}
+
+function DraggableModelRow({
+  children,
+  disabled,
+  id
+}: {
+  children: (dragProps: DraggableModelProps) => ReactElement
+  disabled: boolean
+  id: string
+}): ReactElement {
+  const { isDragging, listeners, setNodeRef } = useDraggable({ disabled, id })
+
+  return (
+    <div className={cn(isDragging && 'relative z-10 opacity-60')} ref={setNodeRef}>
+      {children({ isDragging, listeners: disabled ? undefined : listeners })}
+    </div>
+  )
+}
+
+/** Disabled individual model row inside UNUSED: muted & unselectable, yet draggable back above. */
+function SortableUnusedModelRow({
+  disabled,
+  dragId,
+  family,
+  hint,
+  onKeyboardMove,
+  provider
+}: {
+  disabled: boolean
+  dragId: string
+  family: ModelFamily
+  hint: string
+  onKeyboardMove: (step: -1 | 1) => void
+  provider: ModelOptionProvider
+}) {
+  const { isDragging, listeners, setNodeRef, transform, transition } = useSortable({ disabled, id: dragId })
+  const { name } = modelDisplayParts(family.id)
+
+  return (
+    <div
+      className={cn(isDragging && 'relative z-10 opacity-80')}
+      ref={setNodeRef}
+      style={{
+        transform: transform ? `translate3d(0px, ${transform.y}px, 0)` : undefined,
+        transition: isDragging ? undefined : transition
+      }}
+    >
+      <DropdownMenuItem
+        aria-disabled="true"
+        className={cn(
+          dropdownMenuRow,
+          'group/label cursor-grab gap-1.5 text-(--ui-text-tertiary) opacity-55 transition hover:opacity-85 focus:!bg-transparent'
+        )}
+        data-model-picker-heading="unused-model"
+        data-unused-model={`${provider.slug}::${family.id}`}
+        title={hint}
+        {...(disabled ? undefined : listeners)}
+        onKeyDown={event => {
+          if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.altKey) {
+            event.preventDefault()
+            event.stopPropagation()
+
+            if (!disabled) {
+              onKeyboardMove(event.key === 'ArrowDown' ? 1 : -1)
+            }
+          }
+        }}
+        onSelect={event => event.preventDefault()}
+        textValue=""
+      >
+        {disabled ? null : (
+          <Codicon
+            aria-hidden
+            className="shrink-0 cursor-grab text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
+            name="gripper"
+            size="0.625rem"
+          />
+        )}
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <span className="shrink-0 text-[0.625rem] text-(--ui-text-tertiary)">{providerDisplayName(provider.name)}</span>
+      </DropdownMenuItem>
+    </div>
+  )
 }
 
 /** Droppable container wrapping either the active provider groups or the UNUSED zone. */
@@ -1465,9 +1723,11 @@ interface ModelFamilyRowProps {
   controller: ModelMenuController
   current: ModelChoice
   defaultEffort: string
+  dragProps?: DraggableModelProps
   family: ModelFamily
   /** Whether this model is starred — paints the filled star. */
   favorite: boolean
+  groupDragClickRef?: { current: boolean }
   /** Keyboard/hover props built by the host, so the Favorites section and
    *  the provider groups share ONE flat selection order. */
   kbProps: KbRowProps
@@ -1514,8 +1774,10 @@ function ModelFamilyRow({
   controller,
   current,
   defaultEffort,
+  dragProps,
   family,
   favorite,
+  groupDragClickRef,
   kbProps,
   loadingModels,
   onSelect,
@@ -1631,7 +1893,15 @@ function ModelFamilyRow({
   return (
     <DropdownMenuSub onOpenChange={open => onSubOpenChange?.(open, rowKey)}>
       <DropdownMenuSubTrigger
+        {...dragProps?.listeners}
+        data-model-row={`${provider.slug}::${family.id}`}
         onClick={event => {
+          if (groupDragClickRef?.current) {
+            event.preventDefault()
+
+            return
+          }
+
           // Shift-click stars, the same gesture that pins a chat row in the
           // sidebar. Nothing is picked and the menu stays open, so a second
           // shift-click (on the row, now under Favorites) undoes it.
@@ -1650,7 +1920,7 @@ function ModelFamilyRow({
           }
         }}
         {...kbProps}
-        className={cn(kbProps.className, 'group/model')}
+        className={cn(kbProps.className, 'group/model', dragProps?.isDragging && 'opacity-60')}
       >
         {/* The star IS the favorite control: filled when starred, a quiet
             outline otherwise. Its click never reaches the row, so starring
@@ -1891,7 +2161,9 @@ function groupModels(
   /** Favorites to leave out (they paint in their own section); null lists every row. */
   favorites: ReadonlySet<string> | null,
   /** False under Favorites only: a non-favorite current model must not be re-pinned. */
-  includeCurrent = true
+  includeCurrent = true,
+  /** Individual unused models (`provider::model`) to exclude from both catalog and search. */
+  unusedModels: readonly string[] = []
 ): ProviderGroup[] {
   const q = normalize(search)
   const groups: ProviderGroup[] = []
@@ -1915,6 +2187,15 @@ function groupModels(
       continue
     }
 
+    const activeFamilies =
+      unusedModels.length > 0
+        ? allFamilies.filter(family => !isModelOrProviderUnused(provider.slug, family.id, [], unusedModels))
+        : allFamilies
+
+    if (activeFamilies.length === 0) {
+      continue
+    }
+
     const matches = (family: ModelFamily) =>
       foldIncludes(
         `${familyModelIds(family).join(' ')} ${provider.name} ${provider.slug} ${displayModelName(family.id)}`,
@@ -1924,15 +2205,15 @@ function groupModels(
     let shown: Set<string>
 
     if (q) {
-      // Search spans every family, regardless of visibility.
-      shown = new Set(allFamilies.filter(matches).map(family => family.id))
+      // Search spans every active family, regardless of visibility.
+      shown = new Set(activeFamilies.filter(matches).map(family => family.id))
     } else if (visible) {
       // User has customized which models show — honor their selection exactly.
       shown = new Set(
-        allFamilies.filter(family => visible.has(modelVisibilityKey(provider.slug, family.id))).map(family => family.id)
+        activeFamilies.filter(family => visible.has(modelVisibilityKey(provider.slug, family.id))).map(family => family.id)
       )
     } else {
-      shown = new Set(allFamilies.slice(0, DEFAULT_VISIBLE_PER_PROVIDER).map(family => family.id))
+      shown = new Set(activeFamilies.slice(0, DEFAULT_VISIBLE_PER_PROVIDER).map(family => family.id))
     }
 
     // Always include the active model — but keep every row in the provider's
@@ -1940,12 +2221,12 @@ function groupModels(
     // SEARCHING the pin is skipped: a query means "show me matches".
     const activeId =
       !q && catalogProviderMatches(provider, current.provider) && current.model
-        ? allFamilies.find(family => familyModelIds(family).includes(current.model))?.id
+        ? activeFamilies.find(family => familyModelIds(family).includes(current.model))?.id
         : undefined
 
     // Favorites already paint in the Favorites section, so drop them here:
     // an open menu never lists the same model twice.
-    const families = allFamilies.filter(
+    const families = activeFamilies.filter(
       family =>
         (shown.has(family.id) || family.id === activeId) && !favorites?.has(favoriteModelKey(provider.slug, family.id))
     )

@@ -39,7 +39,7 @@ export const esModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}: queda ${percent} %, se restablece ${time}` : `${label}: queda ${percent} %`,
   unused: 'Sin usar',
-  unusedDropHint: 'Arrastra secciones aquí para desactivarlas',
+  unusedDropHint: 'Arrastra modelos o secciones aquí para desactivarlos',
   activeDropHint: 'Suelta aquí para activar',
   unusedProviderHint: 'Desactivado — arrastra arriba para activar'
 }

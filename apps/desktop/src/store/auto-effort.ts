@@ -9,11 +9,12 @@ import {
   conversationSignals,
   isAutoEffort
 } from '@/lib/auto-effort'
+import { syncAutoEffortWithTask } from '@/lib/auto-model'
 import type { ChatMessage } from '@/lib/chat-messages'
 import { findCatalogProvider, modelOptionsQueryKey } from '@/lib/model-options'
 import { queryClient } from '@/lib/query-client'
 
-import { applyAutoModelForTurn } from './auto-model'
+import { $autoModelEnabled, applyAutoModelForTurnDetailed, setAutoModelPickEffort } from './auto-model'
 import { $activeConnectionId } from './connections'
 import { $modelPresets, type ModelPreset, modelPresetKey, setModelPreset } from './model-presets'
 import { $activeGatewayProfile } from './profile'
@@ -33,6 +34,16 @@ type RequestGateway = <T>(method: string, params?: Record<string, unknown>) => P
  *  session id. Presentation only ("Auto (High)"); never persisted: the next send
  *  chooses again, so a lost entry only drops the hint. */
 export const $autoEffortPicks = atom<Record<string, ReasoningEffort>>({})
+
+const effortEpochBySession = new Map<string, number>()
+
+function nextEffortEpoch(sessionId: string): number {
+  const next = (effortEpochBySession.get(sessionId) ?? 0) + 1
+
+  effortEpochBySession.set(sessionId, next)
+
+  return next
+}
 
 export function recordAutoEffortPick(sessionId: string, level: ReasoningEffort): void {
   const current = $autoEffortPicks.get()
@@ -83,6 +94,31 @@ export function isAutoEffortRoute(
   }
 
   return false
+}
+
+/** True when Auto effort should govern this turn: either the route's preset is
+ *  explicitly Auto, OR Auto-Model is active and no explicit fixed effort override
+ *  was saved for the picked model (so Auto-Effort stays in sync across model switches). */
+export function isSyncedAutoEffortRoute(
+  presets: Record<string, ModelPreset>,
+  provider: string,
+  model: string,
+  aliases: readonly string[] = [],
+  autoModelEnabled = false
+): boolean {
+  if (!provider || !model) {
+    return false
+  }
+
+  for (const name of [provider, ...aliases]) {
+    const preset = governingPreset(presets, name, model)
+
+    if (preset?.effort !== undefined) {
+      return isAutoEffort(preset.effort)
+    }
+  }
+
+  return autoModelEnabled
 }
 
 /** The route and transcript a runtime session sends with: its tile/cache slice,
@@ -147,13 +183,12 @@ export interface AutoEffortTurn {
 }
 
 /**
- * Before a send: when the session's model is on Auto, judge the message, clamp the
- * level to what the model declares, and put it on the session (`config.set
- * key=reasoning`, the menu's own write) so this turn runs at it. Returns the
- * level, or null when Auto is off or does not apply.
+ * Before a send: runs Auto-Model first (if enabled), then resolves synchronized
+ * Auto-Effort clamped to the active/picked model's capabilities and applies it
+ * on the session (`config.set key=reasoning`).
  *
- * Never blocks or fails a send: no write is made when the session already runs at
- * the level, and a failed write leaves the session's previous level in place.
+ * When Auto-Model switches models, effort is written unconditionally so the newly
+ * switched model does not keep stale defaults or stale local effort state.
  */
 export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null | ReasoningEffort> {
   const { request, sessionId } = turn
@@ -162,19 +197,35 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
     return null
   }
 
-  // Auto model goes first: the level below is judged for (and clamped to) the
-  // model this turn will actually run on.
-  await applyAutoModelForTurn(turn)
+  const epoch = nextEffortEpoch(sessionId)
+
+  // Auto model goes first: effort below is synchronized with its task decision
+  // and clamped to the model this turn will actually run on.
+  const autoModelResult = await applyAutoModelForTurnDetailed(turn)
+
+  if (effortEpochBySession.get(sessionId) !== epoch) {
+    return null
+  }
 
   const { messages, model, provider } = sessionRoute(sessionId)
   const catalogRow = provider && model ? sessionCatalogProvider(sessionId, provider) : undefined
   const aliases = catalogRow && catalogRow.slug !== provider ? [catalogRow.slug] : []
+  const syncedEnabled = isSyncedAutoEffortRoute(
+    $modelPresets.get(),
+    provider,
+    model,
+    aliases,
+    $autoModelEnabled.get()
+  )
 
-  if (!isAutoEffortRoute($modelPresets.get(), provider, model, aliases)) {
+  if (!syncedEnabled) {
     return null
   }
 
-  const caps = catalogRow?.capabilities?.[model] ?? catalogRow?.capabilities?.[model.replace(/-fast$/, '')]
+  const caps =
+    autoModelResult?.candidate.capabilities ??
+    catalogRow?.capabilities?.[model] ??
+    catalogRow?.capabilities?.[model.replace(/-fast$/, '')]
 
   // A model without a reasoning control has nothing for Auto to set.
   if (caps?.reasoning === false) {
@@ -189,14 +240,23 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
     ...conversationSignals(messages)
   }
 
-  const level = clampEffortToSupported(classifyTaskDifficulty(signals).level, caps?.reasoning_efforts)
+  const rawDifficulty = classifyTaskDifficulty(signals)
+  const syncedDecision = autoModelResult?.task
+    ? syncAutoEffortWithTask(rawDifficulty, autoModelResult.task)
+    : rawDifficulty
+  const level = clampEffortToSupported(syncedDecision.level, caps?.reasoning_efforts)
 
-  if (knownSessionEffort(sessionId) !== level) {
+  // Always write reasoning when Auto-Model switched models on this turn (model switches reset reasoning on the gateway).
+  if (autoModelResult?.switched || knownSessionEffort(sessionId) !== level) {
     try {
       await request('config.set', { key: 'reasoning', session_id: sessionId, value: level })
     } catch (error) {
       console.warn('[auto-effort] could not set the level for this turn', error)
 
+      return null
+    }
+
+    if (effortEpochBySession.get(sessionId) !== epoch) {
       return null
     }
 
@@ -215,6 +275,10 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
 
   recordAutoEffortPick(sessionId, level)
 
+  if (autoModelResult) {
+    setAutoModelPickEffort(sessionId, level)
+  }
+
   return level
 }
 
@@ -224,7 +288,7 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
 export function leaveAutoEffort(sessionId: null | string, level: string): void {
   const { model, provider } = sessionRoute(sessionId)
 
-  if (isAutoEffortRoute($modelPresets.get(), provider, model)) {
+  if (isSyncedAutoEffortRoute($modelPresets.get(), provider, model, [], $autoModelEnabled.get())) {
     setModelPreset(provider, model, { effort: level })
   }
 }

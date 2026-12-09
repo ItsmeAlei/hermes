@@ -314,7 +314,7 @@ export const zhHantChrome = {
       usageWindow: (label: string, percent: number, time: null | string) =>
         time ? `${label}：剩餘 ${percent}%，${time} 重設` : `${label}：剩餘 ${percent}%`,
       unused: '未使用',
-      unusedDropHint: '將分組拖曳至此處以停用',
+      unusedDropHint: '將模型或分組拖曳至此處以停用',
       activeDropHint: '拖放至此處以啟用',
       unusedProviderHint: '已停用 — 拖回上方以啟用'
     },

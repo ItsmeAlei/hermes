@@ -1,14 +1,27 @@
-import type { ModelOptionProvider, ModelOptionsResult } from '@hermes/shared'
+import { type ModelOptionProvider, type ModelOptionsResult, planBlocks, type ReasoningEffort } from '@hermes/shared'
 import { atom } from 'nanostores'
 
 import { conversationSignals } from '@/lib/auto-effort'
-import { type AutoModelCandidate, type AutoTaskKind, classifyTaskKind, rankModelsForTask } from '@/lib/auto-model'
+import {
+  type AutoModelCandidate,
+  type AutoTaskComplexity,
+  type AutoTaskDecision,
+  type AutoTaskKind,
+  classifyTaskKind,
+  conversationContextSignals,
+  estimateTurnTokens,
+  rankModelsForTask
+} from '@/lib/auto-model'
 import type { ChatMessage } from '@/lib/chat-messages'
+import { catalogProviderMatches, modelOptionsQueryKey } from '@/lib/model-options'
 import { queryClient } from '@/lib/query-client'
 import { persistBoolean, storedBoolean } from '@/lib/storage'
 
+import { $activeConnectionId } from './connections'
 import { $favoriteModels, favoriteModelKey } from './favorite-models'
 import { $visibleModels, effectiveVisibleKeys, modelVisibilityKey } from './model-visibility'
+import { $activeGatewayProfile } from './profile'
+import { $providerOrder, applyProviderOrder } from './provider-order'
 import {
   $activeSessionId,
   $currentModel,
@@ -18,6 +31,8 @@ import {
   setCurrentProviderTransient
 } from './session'
 import { $sessionStates, sessionTileDelegate } from './session-states'
+import { $unusedModels, isModelOrProviderUnused } from './unused-models'
+import { $unusedProviders } from './unused-providers'
 
 type RequestGateway = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 
@@ -26,9 +41,9 @@ const STORAGE_KEY = 'hermes.desktop.auto-model'
 /**
  * Auto model: one desktop-wide switch (the "Auto" row at the top of the model
  * picker). While on, each send picks a model from the person's own configured
- * models by task kind (lib/auto-model.ts) and puts it on the session first, as
- * a session-only switch: Auto never rewrites the profile default. A model
- * picked by hand turns it off (leaveAutoModel).
+ * (and non-UNUSED) models by task kind & complexity (`lib/auto-model.ts`) and
+ * puts it on the session first as a session-only switch: Auto never rewrites the
+ * profile default. A model picked by hand turns it off (`leaveAutoModel`).
  */
 export const $autoModelEnabled = atom<boolean>(storedBoolean(STORAGE_KEY, false))
 
@@ -50,15 +65,55 @@ export interface AutoModelPick {
   provider: string
 }
 
+export interface AutoModelPickDetail extends AutoModelPick {
+  complexity: AutoTaskComplexity
+  effort?: ReasoningEffort
+  reasons: string[]
+}
+
 /** What Auto chose for each live session's latest message, keyed by runtime
  *  session id. Presentation only ("Auto · Coding"); never persisted. */
 export const $autoModelPicks = atom<Record<string, AutoModelPick>>({})
 
-function recordPick(sessionId: string, pick: AutoModelPick): void {
+/** Richer routing telemetry per session (complexity, reasons, synced effort)
+ *  for tooltips & pills without altering `$autoModelPicks` identity shape. */
+export const $autoModelDetails = atom<Record<string, AutoModelPickDetail>>({})
+
+const turnEpochBySession = new Map<string, number>()
+
+function nextSessionEpoch(sessionId: string): number {
+  const next = (turnEpochBySession.get(sessionId) ?? 0) + 1
+
+  turnEpochBySession.set(sessionId, next)
+
+  return next
+}
+
+function isCurrentSessionEpoch(sessionId: string, epoch: number): boolean {
+  return (turnEpochBySession.get(sessionId) ?? 0) === epoch
+}
+
+export function recordAutoModelDetail(sessionId: string, detail: AutoModelPickDetail): void {
+  $autoModelDetails.set({ ...$autoModelDetails.get(), [sessionId]: detail })
+}
+
+export function setAutoModelPickEffort(sessionId: string, effort: ReasoningEffort): void {
+  const current = $autoModelDetails.get()[sessionId]
+
+  if (current && current.effort !== effort) {
+    $autoModelDetails.set({ ...$autoModelDetails.get(), [sessionId]: { ...current, effort } })
+  }
+}
+
+function recordPick(sessionId: string, pick: AutoModelPick, detail?: AutoModelPickDetail): void {
   const current = $autoModelPicks.get()[sessionId]
 
   if (current?.kind !== pick.kind || current.model !== pick.model || current.provider !== pick.provider) {
     $autoModelPicks.set({ ...$autoModelPicks.get(), [sessionId]: pick })
+  }
+
+  if (detail) {
+    recordAutoModelDetail(sessionId, detail)
   }
 }
 
@@ -73,19 +128,75 @@ function sessionRoute(sessionId: string): { messages: readonly ChatMessage[]; mo
   }
 }
 
-/** The richest catalog cached for this session, else any cached catalog. */
+/** Prefer the active owner's catalog for this session before any cached catalog. */
 function cachedProviders(sessionId: string): ModelOptionProvider[] {
+  const owner = { connection: $activeConnectionId.get() || null, profile: $activeGatewayProfile.get() }
+  const ownerSession = queryClient.getQueryData<ModelOptionsResult>(
+    modelOptionsQueryKey(owner.profile, sessionId, owner.connection)
+  )
+  const ownerGlobal = queryClient.getQueryData<ModelOptionsResult>(
+    modelOptionsQueryKey(owner.profile, null, owner.connection)
+  )
+
   const entries = queryClient.getQueriesData<ModelOptionsResult>({ queryKey: ['model-options'] })
   const own = entries.filter(([key]) => key[2] === sessionId).map(([, data]) => data?.providers ?? [])
   const any = entries.map(([, data]) => data?.providers ?? [])
 
-  return [...own, ...any].find(list => list.length > 0) ?? []
+  return (
+    [ownerSession?.providers ?? [], ownerGlobal?.providers ?? [], ...own, ...any].find(
+      list => list.length > 0
+    ) ?? []
+  )
 }
 
-const usable = (provider: ModelOptionProvider): boolean =>
-  provider.authenticated !== false && provider.slug.toLowerCase() !== 'moa'
+function providerQuotaExhausted(provider: ModelOptionProvider): boolean {
+  if (provider.limit?.scope === 'account') {
+    return true
+  }
 
-function candidateFor(provider: ModelOptionProvider, model: string): AutoModelCandidate | null {
+  const windows = provider.usage?.windows ?? []
+
+  if (windows.some(window => window.scope === 'account' && window.used_percent >= 100)) {
+    return true
+  }
+
+  const accounts = provider.usage?.accounts
+
+  if (accounts && accounts.length > 0 && accounts.every(acc => acc.state === 'limited' || acc.state === 'unavailable')) {
+    return true
+  }
+
+  return false
+}
+
+function providerHealthPenalty(provider: ModelOptionProvider): number {
+  const windows = provider.usage?.windows ?? []
+
+  if (windows.some(window => window.used_percent >= 90)) {
+    return 2
+  }
+
+  const accounts = provider.usage?.accounts
+
+  if (accounts && accounts.some(acc => acc.state === 'ready' && (acc.windows ?? []).some(w => w.used_percent >= 90))) {
+    return 1.5
+  }
+
+  return 0
+}
+
+const usable = (provider: ModelOptionProvider, unusedProviders: readonly string[]): boolean =>
+  provider.authenticated !== false &&
+  provider.slug.toLowerCase() !== 'moa' &&
+  !unusedProviders.includes(provider.slug) &&
+  !providerQuotaExhausted(provider)
+
+function candidateFor(
+  provider: ModelOptionProvider,
+  model: string,
+  unusedProviders: readonly string[],
+  unusedModels: readonly string[]
+): AutoModelCandidate | null {
   if (!(provider.models ?? []).includes(model)) {
     return null
   }
@@ -94,38 +205,58 @@ function candidateFor(provider: ModelOptionProvider, model: string): AutoModelCa
     return null
   }
 
-  if (provider.limit?.scope === 'account' || provider.limit?.models?.[model]) {
+  if (provider.limit?.scope === 'account' || provider.limit?.models?.[model] || planBlocks(provider, model)) {
     return null
   }
+
+  if (isModelOrProviderUnused(provider.slug, model, unusedProviders, unusedModels)) {
+    return null
+  }
+
+  const healthPenalty = providerHealthPenalty(provider)
 
   return {
     model,
     provider: provider.slug,
     capabilities: provider.capabilities?.[model] ?? null,
-    pricing: provider.pricing?.[model] ?? null
+    pricing: provider.pricing?.[model] ?? null,
+    ...(healthPenalty > 0 ? { healthPenalty } : {})
   }
 }
 
 /**
- * The models Auto may choose from, all of them the person's own and reachable:
- *  1. their Favorites (when two or more resolve), in starred order;
- *  2. else the Edit Models shortlist of the provider the session runs on.
- * Exported for tests.
+ * The models Auto may choose from, all of them reachable and NEVER in UNUSED:
+ *  1. Non-unused Favorites (when 2+ resolve, or 1+ if the current provider has none);
+ *  2. Else the Edit Models shortlist of the session's current provider;
+ *  3. Else the Edit Models shortlists of other healthy, non-unused providers.
  */
 export function autoModelPool(
   providers: readonly ModelOptionProvider[],
   currentProvider: string,
   favorites: readonly string[] = $favoriteModels.get(),
-  visible: Set<string> | null = $visibleModels.get()
+  visible: Set<string> | null = $visibleModels.get(),
+  unusedProviders: readonly string[] = $unusedProviders.get(),
+  unusedModels: readonly string[] = $unusedModels.get(),
+  providerOrder: readonly string[] = $providerOrder.get()
 ): AutoModelCandidate[] {
-  const live = providers.filter(usable)
-  const bySlug = new Map(live.map(provider => [provider.slug, provider]))
+  const orderedLive = applyProviderOrder(
+    providers.filter(provider => usable(provider, unusedProviders)),
+    providerOrder
+  )
+  const bySlug = new Map(orderedLive.map(provider => [provider.slug, provider]))
   const fromFavorites: AutoModelCandidate[] = []
 
   for (const key of favorites) {
     const split = key.indexOf('::')
-    const provider = bySlug.get(key.slice(0, split))
-    const candidate = provider ? candidateFor(provider, key.slice(split + 2)) : null
+
+    if (split <= 0) {
+      continue
+    }
+
+    const providerSlug = key.slice(0, split)
+    const modelId = key.slice(split + 2)
+    const provider = bySlug.get(providerSlug)
+    const candidate = provider ? candidateFor(provider, modelId, unusedProviders, unusedModels) : null
 
     if (candidate && favoriteModelKey(candidate.provider, candidate.model) === key) {
       fromFavorites.push(candidate)
@@ -136,18 +267,44 @@ export function autoModelPool(
     return fromFavorites
   }
 
-  const home = bySlug.get(currentProvider)
+  const candidatesForProvider = (provider: ModelOptionProvider): AutoModelCandidate[] => {
+    const shown = effectiveVisibleKeys(visible, [provider])
 
-  if (!home) {
-    return []
+    return (provider.models ?? [])
+      .filter(model => shown.has(modelVisibilityKey(provider.slug, model)))
+      .map(model => candidateFor(provider, model, unusedProviders, unusedModels))
+      .filter((candidate): candidate is AutoModelCandidate => candidate !== null)
   }
 
-  const shown = effectiveVisibleKeys(visible, [home])
+  const home = orderedLive.find(provider => catalogProviderMatches(provider, currentProvider))
 
-  return (home.models ?? [])
-    .filter(model => shown.has(modelVisibilityKey(home.slug, model)))
-    .map(model => candidateFor(home, model))
-    .filter((candidate): candidate is AutoModelCandidate => candidate !== null)
+  if (home) {
+    const homeCandidates = candidatesForProvider(home)
+
+    if (homeCandidates.length > 0) {
+      return homeCandidates
+    }
+  }
+
+  if (fromFavorites.length === 1) {
+    return fromFavorites
+  }
+
+  const fallbackPool: AutoModelCandidate[] = []
+  const seen = new Set<string>()
+
+  for (const provider of orderedLive) {
+    for (const candidate of candidatesForProvider(provider)) {
+      const key = `${candidate.provider}::${candidate.model}`
+
+      if (!seen.has(key)) {
+        seen.add(key)
+        fallbackPool.push(candidate)
+      }
+    }
+  }
+
+  return fallbackPool
 }
 
 export interface AutoModelTurn {
@@ -158,19 +315,27 @@ export interface AutoModelTurn {
   files?: number
 }
 
+export interface AutoModelApplyResult {
+  candidate: AutoModelCandidate
+  pick: AutoModelPick
+  switched: boolean
+  task: AutoTaskDecision
+}
+
 /**
- * Before a send: when Auto model is on, classify the message, rank the pool, and
- * switch the session to the winner (session-only). Returns the pick, or null
- * when Auto is off or nothing applies. Never blocks or fails a send: no write
- * when the session already runs the winner, and any failure keeps the current
- * model.
+ * Full routing pass for a send: classifies prompt + conversation context,
+ * excludes UNUSED models/providers, ranks candidates with capability/health
+ * constraints, cascades cleanly if a top candidate requires confirmation or
+ * rejects switching, and protects against concurrent turn races.
  */
-export async function applyAutoModelForTurn(turn: AutoModelTurn): Promise<AutoModelPick | null> {
+export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promise<AutoModelApplyResult | null> {
   const { request, sessionId } = turn
 
   if (!sessionId || !$autoModelEnabled.get()) {
     return null
   }
+
+  const epoch = nextSessionEpoch(sessionId)
 
   try {
     const route = sessionRoute(sessionId)
@@ -180,46 +345,78 @@ export async function applyAutoModelForTurn(turn: AutoModelTurn): Promise<AutoMo
       return null
     }
 
-    const { kind } = classifyTaskKind({
+    const baseSignals = conversationSignals(route.messages)
+    const ctxSignals = conversationContextSignals(route.messages)
+    const previousDetail = $autoModelDetails.get()[sessionId]
+    const previousPick = $autoModelPicks.get()[sessionId]
+
+    const task = classifyTaskKind({
       text: turn.text,
       images: turn.images,
       files: turn.files,
-      previousKind: $autoModelPicks.get()[sessionId]?.kind ?? null,
-      ...conversationSignals(route.messages)
+      previousKind: previousPick?.kind ?? null,
+      previousComplexity: previousDetail?.complexity ?? null,
+      ...baseSignals,
+      ...ctxSignals
     })
 
-    const best = rankModelsForTask(kind, pool, route)[0]?.candidate
+    const estimatedTokens = estimateTurnTokens(turn.text, turn.files, ctxSignals.estimatedConversationTokens)
+    const ranked = rankModelsForTask(task.kind, pool, route, {
+      complexity: task.complexity,
+      estimatedTokens,
+      secondaryKind: task.secondaryKind
+    })
 
-    if (!best) {
+    if (ranked.length === 0) {
       return null
     }
 
-    const pick: AutoModelPick = { kind, model: best.model, provider: best.provider }
-    const same =
-      best.provider === route.provider && best.model.replace(/-fast$/, '') === route.model.replace(/-fast$/, '')
-
-    if (!same) {
-      const result = await request<{ confirm_required?: boolean } | undefined>('config.set', {
-        session_id: sessionId,
-        key: 'model',
-        value: `${best.model} --provider ${best.provider} --session`
-      })
-
-      // An expensive model wants a confirmation: Auto never answers that for the person.
-      if (result?.confirm_required) {
+    // Try up to the top 3 candidates in case a candidate refuses (`confirm_required`) or fails transiently.
+    for (const { candidate } of ranked.slice(0, 3)) {
+      if (!isCurrentSessionEpoch(sessionId, epoch)) {
         return null
       }
 
+      const pick: AutoModelPick = { kind: task.kind, model: candidate.model, provider: candidate.provider }
+      const same =
+        candidate.provider === route.provider &&
+        candidate.model.replace(/-fast$/, '') === route.model.replace(/-fast$/, '')
+
+      if (same) {
+        recordPick(sessionId, pick, {
+          ...pick,
+          complexity: task.complexity,
+          reasons: task.reasons
+        })
+
+        return { candidate, pick, switched: false, task }
+      }
+
+      // An expensive model wants confirmation: cascade to next ranked candidate rather than blocking send.
+      const result = await request<{ confirm_required?: boolean } | undefined>('config.set', {
+        session_id: sessionId,
+        key: 'model',
+        value: `${candidate.model} --provider ${candidate.provider} --session`
+      })
+
+      if (!isCurrentSessionEpoch(sessionId, epoch)) {
+        return null
+      }
+
+      if (result?.confirm_required) {
+        continue
+      }
+
       if (sessionId === $activeSessionId.get()) {
-        setCurrentModelTransient(best.model)
-        setCurrentProviderTransient(best.provider)
+        setCurrentModelTransient(candidate.model)
+        setCurrentProviderTransient(candidate.provider)
       }
 
       if ($sessionStates.get()[sessionId]) {
         sessionTileDelegate()?.updateSession(sessionId, state => ({
           ...state,
-          model: best.model,
-          provider: best.provider,
+          model: candidate.model,
+          provider: candidate.provider,
           reasoningEffortWire: ''
         }))
       }
@@ -227,14 +424,31 @@ export async function applyAutoModelForTurn(turn: AutoModelTurn): Promise<AutoMo
       void queryClient.invalidateQueries({
         predicate: query => query.queryKey[0] === 'model-options' && query.queryKey[2] === sessionId
       })
+
+      recordPick(sessionId, pick, {
+        ...pick,
+        complexity: task.complexity,
+        reasons: task.reasons
+      })
+
+      return { candidate, pick, switched: true, task }
     }
 
-    recordPick(sessionId, pick)
-
-    return pick
+    return null
   } catch (error) {
     console.warn('[auto-model] could not pick a model for this turn', error)
 
     return null
   }
+}
+
+/**
+ * Before a send: when Auto model is on, classify the message, rank the pool, and
+ * switch the session to the winner (session-only). Returns `{ kind, model, provider }`
+ * or null when Auto is off or nothing applies.
+ */
+export async function applyAutoModelForTurn(turn: AutoModelTurn): Promise<AutoModelPick | null> {
+  const result = await applyAutoModelForTurnDetailed(turn)
+
+  return result?.pick ?? null
 }

@@ -14,7 +14,8 @@ import { AUTO_EFFORT } from '@/lib/auto-effort'
 import { ChevronDown } from '@/lib/icons'
 import { reasoningEffortClamp, reasoningEffortLabel } from '@/lib/reasoning-effort'
 import { cn } from '@/lib/utils'
-import { $autoEffortPicks, isAutoEffortRoute } from '@/store/auto-effort'
+import { $autoEffortPicks, isSyncedAutoEffortRoute } from '@/store/auto-effort'
+import { $autoModelEnabled } from '@/store/auto-model'
 import { $modelPresets } from '@/store/model-presets'
 import { $defaultReasoningEffort } from '@/store/session'
 
@@ -44,6 +45,7 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
   const runtimeId = useStore(view.$runtimeId)
   const modelPresets = useStore($modelPresets)
   const autoPicks = useStore($autoEffortPicks)
+  const autoModelOn = useStore($autoModelEnabled)
   const [open, setOpen] = useState(false)
 
   if (!model.reasoningMenuContent || model.supportsReasoning === false) {
@@ -59,7 +61,7 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
   // Auto shows as Auto; the level it picked for the latest message is in the tooltip.
   const aliases =
     model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : []
-  const autoOn = isAutoEffortRoute(modelPresets, model.provider, model.model, aliases)
+  const autoOn = isSyncedAutoEffortRoute(modelPresets, model.provider, model.model, aliases, autoModelOn)
   const autoPicked = autoOn && runtimeId ? autoPicks[runtimeId] : undefined
   const label = autoOn ? reasoningEffortLabel(AUTO_EFFORT) : reasoningEffortLabel(effort, reasoningEffortWire)
 

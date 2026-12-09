@@ -15,8 +15,8 @@ import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { findCatalogProvider, modelOptionsQueryKey, requestModelOptions } from '@/lib/model-options'
 import { currentPickerSelection } from '@/lib/model-status-label'
-import { $autoEffortPicks, isAutoEffortRoute } from '@/store/auto-effort'
-import { $autoModelEnabled, $autoModelPicks, setAutoModelEnabled } from '@/store/auto-model'
+import { $autoEffortPicks, isSyncedAutoEffortRoute } from '@/store/auto-effort'
+import { $autoModelDetails, $autoModelEnabled, $autoModelPicks, setAutoModelEnabled } from '@/store/auto-model'
 import { $daybreakByProfile, daybreakKey, setDaybreak, syncDaybreak } from '@/store/daybreak'
 import {
   $modelPresets,
@@ -91,6 +91,7 @@ export function useModelMenuController({
   const autoEffortPicks = useStore($autoEffortPicks)
   const autoModelOn = useStore($autoModelEnabled)
   const autoModelPicks = useStore($autoModelPicks)
+  const autoModelDetails = useStore($autoModelDetails)
   const defaultEffort = useStore($defaultReasoningEffort) || DEFAULT_REASONING_EFFORT
   const touchesPrimary = view.kind === 'primary'
 
@@ -278,7 +279,7 @@ export function useModelMenuController({
     // Auto is chosen per send (store/auto-effort.ts); the menu shows it on, plus
     // the level this surface's latest message ran at once one has been picked.
     autoEffort: {
-      on: isAutoEffortRoute(modelPresets, optionsProvider, optionsModel, providerAliases),
+      on: isSyncedAutoEffortRoute(modelPresets, optionsProvider, optionsModel, providerAliases, autoModelOn),
       picked: activeSessionId ? autoEffortPicks[activeSessionId] : undefined
     },
 
@@ -287,6 +288,7 @@ export function useModelMenuController({
     autoModel: {
       on: autoModelOn,
       picked: activeSessionId && autoModelOn ? autoModelPicks[activeSessionId] : undefined,
+      effort: activeSessionId && autoModelOn ? autoModelDetails[activeSessionId]?.effort : undefined,
       set: setAutoModelEnabled
     },
 

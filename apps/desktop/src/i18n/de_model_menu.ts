@@ -39,7 +39,7 @@ export const deModelMenu = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}: ${percent} % übrig, zurückgesetzt ${time}` : `${label}: ${percent} % übrig`,
   unused: 'Nicht verwendet',
-  unusedDropHint: 'Bereiche zum Deaktivieren hierher ziehen',
+  unusedDropHint: 'Modelle oder Bereiche zum Deaktivieren hierher ziehen',
   activeDropHint: 'Zum Aktivieren hier ablegen',
   unusedProviderHint: 'Deaktiviert — zum Aktivieren nach oben ziehen'
 }

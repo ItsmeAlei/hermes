@@ -41,7 +41,7 @@ export const enModelMenu: Translations['shell']['modelMenu'] = {
   usageWindow: (label: string, percent: number, time: null | string) =>
     time ? `${label}: ${percent}% left, resets ${time}` : `${label}: ${percent}% left`,
   unused: 'Unused',
-  unusedDropHint: 'Drag sections here to disable',
+  unusedDropHint: 'Drag models or sections here to disable',
   activeDropHint: 'Drop here to enable',
   unusedProviderHint: 'Disabled — drag back above to enable'
 }

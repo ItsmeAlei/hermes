@@ -420,7 +420,7 @@ deleteDesc: title => `سيتم حذف «${title}» نهائيًا. لا يمكن
       usageWindow: (label: string, percent: number, time: null | string) =>
         time ? `${label}: متبقٍ ${percent}%، يُعاد الضبط ${time}` : `${label}: متبقٍ ${percent}%`,
       unused: 'غير مستخدم',
-      unusedDropHint: 'اسحب الأقسام هنا لتعطيلها',
+      unusedDropHint: 'اسحب النماذج أو الأقسام هنا لتعطيلها',
       activeDropHint: 'أفلت هنا للتفعيل',
       unusedProviderHint: 'معطّل — اسحب للأعلى لإعادة التفعيل'
     },

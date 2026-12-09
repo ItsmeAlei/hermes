@@ -18,7 +18,7 @@ import type { FallbackRoute } from '@/lib/fallback-route'
 import { ChevronDown } from '@/lib/icons'
 import { formatModelPillLabel, providerDisplayName } from '@/lib/model-status-label'
 import { cn } from '@/lib/utils'
-import { $autoModelEnabled } from '@/store/auto-model'
+import { $autoModelDetails, $autoModelEnabled } from '@/store/auto-model'
 import { $gatewayRetrying } from '@/store/gateway-retrying'
 import { $currentModelSource, $gatewayState, setModelPickerOpen } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
@@ -100,6 +100,9 @@ export function ModelPill({
   const reasoningEffort = useStore(view.$reasoningEffort)
   const modelSource = useStore($currentModelSource)
   const runtimeId = useStore(view.$runtimeId)
+  const autoModelOn = useStore($autoModelEnabled)
+  const autoModelDetails = useStore($autoModelDetails)
+  const autoDetail = autoModelOn && runtimeId ? autoModelDetails[runtimeId] : undefined
   const gatewayState = useStore($gatewayState)
   const gatewayRetrying = useStore($gatewayRetrying)
   const health = modelPillHealth(gatewayState, gatewayRetrying)
@@ -207,9 +210,13 @@ export function ModelPill({
     ? copy.modelTitle(providerDisplayName(currentProvider), currentModel || copy.modelNone)
     : copy.switchModel
 
+  const autoSuffix = autoDetail
+    ? ` — Auto: ${autoDetail.kind}${autoDetail.effort ? ` (${autoDetail.effort})` : ''}`
+    : ''
+
   const fallbackTitle = fallbackRoute
     ? `${baseTitle} — ${copy.modelFallbackFor(fallbackRoute.primaryModel || pickedModel || copy.modelNone)}`
-    : baseTitle
+    : `${baseTitle}${autoSuffix}`
 
   const title = pinnedOverride ? `${fallbackTitle} — ${copy.modelPinned}` : fallbackTitle
 
