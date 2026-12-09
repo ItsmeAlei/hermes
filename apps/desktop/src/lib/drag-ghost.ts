@@ -3,10 +3,11 @@
  * affordance for in-app pointer drags. Plain DOM (no React) so it survives a
  * pointer-capture drag without re-renders and tears down synchronously on Esc.
  *
- * Flat by design: a solid app surface with the dragged item's label, no
- * border / radius / shadow, dimmed — it copies the real row/tab it represents
- * rather than reading as a separate pill. Any pointer drag whose source does
- * not stay visibly "held" can reuse this (the drag primitive in
+ * A solid, opaque surface with the dragged item's label, dimmed by its text
+ * color rather than by opacity. The sidebar surface can be transparent, and a
+ * see-through chip let the row under the pointer show through its label, so
+ * the chip paints the editor card color and a faint shadow to stay legible.
+ * Any pointer drag whose source does not stay visibly "held" can reuse this (the drag primitive in
  * `pane-shell/tree/renderer/drag-session.ts`, and anything built on it).
  */
 
@@ -27,9 +28,9 @@ export function createDragGhost(label: string): DragGhost {
   el.textContent = label
   el.style.cssText =
     'position:fixed;left:0;top:0;z-index:9999;pointer-events:none;max-width:16rem;overflow:hidden;' +
-    'text-overflow:ellipsis;white-space:nowrap;padding:0.25rem 0.625rem;opacity:0.6;' +
-    'background:var(--ui-sidebar-surface-background,var(--dt-card));color:var(--ui-text-primary);' +
-    'font-size:0.75rem;font-weight:500;will-change:transform'
+    'text-overflow:ellipsis;white-space:nowrap;padding:0.25rem 0.625rem;border-radius:6px;' +
+    'background:var(--dt-card);color:var(--ui-text-secondary);' +
+    'box-shadow:0 1px 3px rgb(0 0 0 / 0.25);font-size:0.75rem;font-weight:500;will-change:transform'
   document.body.appendChild(el)
 
   return {
