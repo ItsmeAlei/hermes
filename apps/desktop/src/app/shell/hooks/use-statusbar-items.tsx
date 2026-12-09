@@ -30,7 +30,6 @@ import {
   Clock,
   Command,
   Globe,
-  Hash,
   Layers3,
   Loader2,
   Terminal,
@@ -125,7 +124,8 @@ function versionItem(
   return {
     className: status.hasUpdate ? 'text-primary hover:text-primary' : undefined,
     hidden: status.unknown || hidden,
-    icon: applying ? <Loader2 className="size-3 animate-spin" /> : <Hash className="size-3" />,
+    // No glyph at rest: the label alone ("v1.0.32 (+1)"); the spinner still shows an update in flight.
+    icon: applying ? <Loader2 className="size-3 animate-spin" /> : undefined,
     id: `version-${target}`,
     label: status.label,
     // Update state is not a preference: hiding it is how a user misses that
