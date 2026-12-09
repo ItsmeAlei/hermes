@@ -36,8 +36,9 @@ def _node(*args: str, cwd: Path) -> None:
 
 
 @pytest.fixture
-def packaged_checkout(tmp_path, monkeypatch):
-    """A checkout whose packaged app was built (stamp baked, receipt recorded) at its first commit."""
+def packaged_checkout(tmp_path, monkeypatch, request):
+    """A checkout whose packaged app was built (stamp baked, receipt recorded) at its first commit,
+    tagged with ``request.param`` when the test parametrizes one."""
     node = shutil.which("node")
     assert node, "the desktop reuse probe runs under Node"
     real = pm.installed_package
@@ -56,6 +57,8 @@ def packaged_checkout(tmp_path, monkeypatch):
     _git(root, "init", "-q", "-b", "main")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "one")
+    if tag := getattr(request, "param", None):
+        _git(root, "tag", tag)
 
     desktop = root / "apps/desktop"
     stamp = desktop / "build/install-stamp.json"
@@ -99,6 +102,17 @@ def test_update_reuses_the_packaged_app_until_a_desktop_input_changes(packaged_c
     (root / "apps/desktop/src/main.tsx").write_text("export const changed = 1\n", encoding="utf-8")
     _git(root, "commit", "-q", "-am", "desktop change")
     assert _update_builds_desktop(root, monkeypatch), "a desktop source change must rebuild"
+
+
+@pytest.mark.platforms("linux")
+@pytest.mark.parametrize("packaged_checkout", ["v1.0.0"], indirect=True)
+def test_commits_past_a_release_tag_still_reuse_the_packaged_app(packaged_checkout, monkeypatch):
+    """The stamp's `distance`/`displayVersion` move with every commit past the tag, like the commit."""
+    root = packaged_checkout
+    (root / "hermes_cli/banner.py").write_text("BANNER = 2\n", encoding="utf-8")
+    _git(root, "commit", "-q", "-am", "python only")
+
+    assert not _update_builds_desktop(root, monkeypatch), "a commit past the release tag rebuilt the desktop app"
 
 
 @pytest.mark.platforms("linux")

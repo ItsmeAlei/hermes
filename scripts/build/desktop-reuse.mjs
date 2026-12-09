@@ -7,14 +7,17 @@
 // This compares that would-be stamp with the baked one: provenance that moves
 // with every commit (commit, its date, the dirty flag, the build clock) is
 // expected to differ; anything else (branch, payload, update mechanism, tag,
-// channel, version strings) changes the shipped app and means "build".
+// channel, release) changes the shipped app and means "build". The commits-
+// since-release count (`distance`, and `displayVersion` = `<release>+<distance>`)
+// moves with every commit too, so it is provenance: the statusbar badge reads
+// the live install's version first, never the baked count.
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { isMain } from './frontend-common.mjs'
 
-const commitProvenance = new Set(['commit', 'commitDate', 'dirty', 'builtAt'])
+const commitProvenance = new Set(['commit', 'commitDate', 'dirty', 'builtAt', 'distance', 'displayVersion'])
 
 /** Stamp fields a build at HEAD would bake differently from ``baked`` (empty = it may stand). */
 export async function stampDrift({ source, baked, env = process.env, platform = process.platform }) {
