@@ -2,6 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 
 import { createGlobalRemoteSessionRoute, probeRemoteAuthMode } from './global-remote-session-route'
 import { createHermesCloudRuntime, lateCloudTokenRoute, registerHermesCloudIpc } from './hermes-cloud-runtime'
+import { LAUNCH_GATEWAY_RECORD_FILE, localGatewayAlreadyUp, readLaunchGatewayRecord, writeLaunchGatewayRecord } from './launch-preflight-skip'
 import type { GatewayEndpoint } from './local-gateway'
 import { configurePythonGatewayTicketClient, createLocalGatewayDials, createStaleGatewayRestarter, ensureLocalGateway, localGatewayDial, nativeGatewayHttpHeaders, registerRemoteGatewayTickets, restartLocalGatewayBehind, runGatewayEnsure, runGatewayOwnerRestart } from './local-gateway'
 import { closeGatewayTicketBridges, createGatewayTicketResolver } from './local-gateway-python'
@@ -1357,6 +1358,8 @@ const DEFAULT_UPDATE_BRANCH = 'main'
 // errors.log, gateway.log produced by hermes_logging.setup_logging — one log
 // directory per user, regardless of which UI surface produced the line.
 const DESKTOP_LOG_PATH = path.join(HERMES_HOME, 'logs', 'desktop.log')
+// The loopback origin the primary attached to last launch (launch-preflight-skip.ts).
+const LAUNCH_GATEWAY_RECORD_PATH = path.join(app.getPath('userData'), LAUNCH_GATEWAY_RECORD_FILE)
 const DESKTOP_LOG_FLUSH_MS = 120
 const DESKTOP_LOG_BUFFER_MAX_CHARS = 64 * 1024
 // Bound desktop.log on disk. It is an append-only forensic log, so a boot loop
@@ -11252,8 +11255,16 @@ async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
     // Local WSL backend — paths are bridgeable.
     setWslBridgeProfileState(primaryProfile, true)
 
+    // A gateway that outlived the last app run already loaded its plugins: skip the Python preflight.
+    const gatewayAlreadyUp = await localGatewayAlreadyUp(readLaunchGatewayRecord(LAUNCH_GATEWAY_RECORD_PATH), primaryProfile)
+
+    if (gatewayAlreadyUp) {
+      rememberLog('[default-plugins] skipped: the local gateway from the last launch is still answering')
+    }
+
     const connection = await ensureLocalGateway(
       await preflightGateway.prepare(setup.backend, primaryProfile, {
+        skip: gatewayAlreadyUp,
         onBefore: () => advanceBootProgress(DEFAULT_PLUGINS_BOOT_PHASE, DEFAULT_PLUGINS_BOOT_MESSAGE, 45),
         onAfter: async () => { localBackendLifecycle.assertCanStart(); backendConnectionState.assertCurrentAttempt(connectionAttempt); await advanceBootProgress('backend.starting', 'Starting Hermes gateway...', 55) }
       }),
@@ -11263,6 +11274,7 @@ async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
 
     backendConnectionState.assertCurrentAttempt(connectionAttempt)
 
+    writeLaunchGatewayRecord(LAUNCH_GATEWAY_RECORD_PATH, { profile: primaryProfile, api_origin: connection.baseUrl })
     backendStartFailure = null
     getFirstRunSetupGate().markLocalGatewayReady()
     rememberLog('[backend] Hermes gateway is ready')

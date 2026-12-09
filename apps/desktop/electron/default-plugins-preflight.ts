@@ -539,6 +539,9 @@ export interface PreflightGatewayCallOptions {
   /** Run the preflight even after one settled in this app run (a restarted gateway may have
    * outlived `hermes update`, so its defaults may have changed). */
   recheck?: boolean
+  /** Skip the preflight for this call only (the gateway is already up, see launch-preflight-skip.ts);
+   * `onAfter` still runs, and a later call is not treated as settled. */
+  skip?: boolean
   onBefore?: () => Promise<void> | void
   onAfter?: () => Promise<void> | void
   timeoutSeconds?: number
@@ -590,7 +593,7 @@ export function createPreflightGatewayRunner<TResult>(deps: PreflightGatewayRunn
         options.once.ran = true
       }
 
-      if (!settled || options.recheck) {
+      if (!options.skip && (!settled || options.recheck)) {
         await options.onBefore?.()
 
         const result = await preflight(spawnBackend, {

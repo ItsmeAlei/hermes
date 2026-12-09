@@ -819,6 +819,43 @@ test('a settled preflight is not paid again by later starts in the same app run 
   ])
 })
 
+test('skip leaves out the preflight but still runs onAfter and the ensure, and settles nothing', async () => {
+  const order: string[] = []
+
+  const runner = createPreflightGatewayRunner({
+    hermesHome: tmpDir,
+    resolveCwd: () => tmpDir,
+    buildSpawnEnv: env => env,
+    buildParentEnv: () => ({}),
+    runEnsure: async () => {
+      order.push('ensure')
+
+      return 'ok'
+    },
+    log: () => undefined,
+    getSignal: () => new AbortController().signal,
+    runPreflight: async () => {
+      order.push('preflight')
+
+      return { skipped: false, exitCode: 0, timedOut: false, aborted: false, elapsedMs: 1, payload: null, error: null, logLine: null }
+    }
+  })
+
+  const backend = { kind: 'python', command: process.execPath, env: {}, shell: false }
+
+  const boot = (skip: boolean) =>
+    runner.run(backend, 'default', {
+      skip,
+      onBefore: () => void order.push('before'),
+      onAfter: () => void order.push('after')
+    })
+
+  await boot(true) // the gateway from the last launch still answers
+  await boot(false) // a later start of a gateway that went away still pays the preflight
+
+  expect(order).toEqual(['after', 'ensure', 'before', 'preflight', 'after', 'ensure'])
+})
+
 test('a preflight skipped by policy is run again by the next start, once installs may be enabled', async () => {
   const ran: number[] = []
   const exitCodes = [4, 0]
