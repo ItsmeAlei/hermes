@@ -89,14 +89,23 @@ export function HomeTurnEta() {
     return null
   }
 
-  const text = eta.kind === 'remaining' ? s.timeLeft(formatRemaining(eta.ms)) : s.runningFor(formatElapsed(eta.ms))
+  const raw = eta.kind === 'remaining' ? s.timeLeft(formatRemaining(eta.ms)) : s.runningFor(formatElapsed(eta.ms))
+  // Sentence case beside the icon ("Running 9m"); the shared string stays lower
+  // case for the composer tray, where it follows other text.
+  const text = raw.charAt(0).toLocaleUpperCase() + raw.slice(1)
 
   return (
     <span
-      className="shrink-0 whitespace-nowrap px-0.5 text-[0.6875rem] text-(--ui-green) tabular-nums"
+      className="flex shrink-0 items-center gap-1 whitespace-nowrap px-0.5 text-[0.6875rem] text-(--ui-green) tabular-nums"
       data-slot="home-turn-eta"
     >
-      {text}
+      {/* Glowing blue arc that spins while Hermes works; static under reduced motion. */}
+      <span
+        aria-hidden="true"
+        className="size-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-transparent border-r-sky-400 border-t-sky-400 drop-shadow-[0_0_3px_rgb(56_189_248)] [animation-duration:0.9s] motion-reduce:animate-none"
+        data-slot="home-turn-eta-spinner"
+      />
+      <span>{text}</span>
     </span>
   )
 }

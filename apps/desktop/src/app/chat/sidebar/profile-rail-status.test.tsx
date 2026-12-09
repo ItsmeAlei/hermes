@@ -168,7 +168,17 @@ describe('ProfileRail per-profile status (#91710)', () => {
     expect(homePill.getAttribute('data-working')).toBe('true')
     expect(homePill.className).toContain('text-(--ui-green)')
     // The projected turn ETA sits beside it (60s prior with no history).
-    expect(screen.getByText(/1m left$/).getAttribute('data-slot')).toBe('home-turn-eta')
+    const eta = screen.getByText(/1m left$/).closest('[data-slot="home-turn-eta"]')
+    expect(eta).not.toBeNull()
+    expect(eta?.querySelector('[data-slot="home-turn-eta-spinner"]')).not.toBeNull()
+
+    // An overdue turn reads in sentence case beside the icon.
+    act(() =>
+      $sessionStates.set({
+        s1: { busy: true, messages: [], model: 'm', turnStartedAt: Date.now() - 9 * 60_000 - 5_000 } as never
+      })
+    )
+    expect(screen.getByText('Running 9m')).toBeTruthy()
 
     act(() => $sessionStates.set({ s1: { busy: false, messages: [] } as never }))
 
