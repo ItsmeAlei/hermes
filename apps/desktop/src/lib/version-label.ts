@@ -21,14 +21,21 @@ export function shortVersion(version: string): string {
   )
 }
 
-/** The release alone: `1.0.1+3.g8421f` -> `1.0.1`.
+/** The badge: the release with every update since folded into the patch.
  *
- * A badge names the release it is; the distance is detail. The tooltip and the
- * expanded version details keep `+<n>` — only the label sheds it, so `+0` on a
- * build sitting on its own tag never reads as a second version. */
-// Badge label only.
-export function releaseOnly(version: string): string {
+ * `1.0.0+3.g8421f` -> `1.0.3`. An update lands as new commits past the release
+ * tag, so adding the distance to the patch moves the badge on every update —
+ * on any machine, from the same tree — and a build sitting on its own tag
+ * (`+0`) reads exactly as tagged. The tooltip and the expanded version details
+ * keep `<release>+<n>`. */
+export function badgeVersion(version: string): string {
   const short = shortVersion(version)
+  const parts = short.match(/^(\d+)\.(\d+)\.(\d+)\+(\d+)$/)
+
+  if (parts) {
+    return `${parts[1]}.${parts[2]}.${Number(parts[3]) + Number(parts[4])}`
+  }
+
   // `+0` with no release in front of it is the whole label ("v+0"); keep it.
   return short.replace(/\+.*$/, '') || short
 }

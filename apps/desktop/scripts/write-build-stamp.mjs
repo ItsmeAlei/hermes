@@ -25,12 +25,6 @@ const DESKTOP_ROOT = resolve(import.meta.dirname, "..")
 const REPO_ROOT = resolve(DESKTOP_ROOT, "..", "..")
 const OUT_DIR = join(DESKTOP_ROOT, "build")
 const OUT_FILE = join(OUT_DIR, "install-stamp.json")
-/** Patch counter: the build's own release, independent of git tags.
- *  `{ base, seq }` — seq resets to 0 when the tag under HEAD changes, so a
- *  tagged release reads exactly as tagged (`1.0.1`) and every rebuild of it
- *  moves one patch on (`1.0.2`, `1.0.3`). */
-const SEQ_FILE = join(OUT_DIR, "version-seq.json")
-
 function tryExec(argv, opts) {
   try {
     return execFileSync(argv[0], argv.slice(1), { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000, ...opts }).trim()
@@ -99,37 +93,12 @@ export function fromGitVersion(repoRoot = REPO_ROOT, execFn = tryExec) {
     return best
   })
   const count = execFn(["git", "rev-list", "--count", `v${base}..HEAD`], { cwd: repoRoot })
-  // The artifact's own release moves one patch per build; the tag under HEAD
-  // only decides where the count starts.
-  const version = nextPatchVersion(base)
-  if (count === null || !/^\d+$/.test(count)) return { baseVersion: version }
+  if (count === null || !/^\d+$/.test(count)) return { baseVersion: base }
   const distance = Number(count)
   // `+0` still says HEAD sits on this release; the distance is the identity.
-  return { baseVersion: version, distance, displayVersion: `${version}+${distance}` }
-}
-
-/**
- * Bump the patch of `base` by one per build, so each change carries its own
- * version. The first build on a tag renders the tag itself.
- */
-export function nextPatchVersion(base) {
-  const parts = base.split(".").map(Number)
-  if (parts.length !== 3 || parts.some(part => !Number.isInteger(part))) return base
-  let seq = 0
-  try {
-    const previous = JSON.parse(readFileSync(SEQ_FILE, "utf8"))
-    if (previous?.base === base && Number.isInteger(previous?.seq)) seq = previous.seq
-  } catch {
-    // No counter yet (or a corrupt one): this build is the tag's first.
-  }
-  const next = [`${parts[0]}.${parts[1]}.${parts[2] + seq}`]
-  try {
-    mkdirSync(OUT_DIR, { recursive: true })
-    writeFileSync(SEQ_FILE, JSON.stringify({ base, seq: seq + 1 }, null, 2) + "\n")
-  } catch {
-    // An unwritable build dir still packages; the version just stops moving.
-  }
-  return next[0]
+  // The badge folds it into the patch (badgeVersion), so every update moves it
+  // and the same tree names the same version on every machine.
+  return { baseVersion: base, distance, displayVersion: `${base}+${distance}` }
 }
 
 export function fromFallback(branch = FALLBACK_BRANCH) {
@@ -175,10 +144,10 @@ export function resolveStamp({
     return { ...local, branch: null, source: 'commit-build' }
   }
   const local = fromCI(env) || fromLocalGit(repoRoot, execFn) || fromFallback(fallbackBranch)
-  // A plain local pack names no version in the environment, so take the release
+  // A plain local or CI pack names no version in the environment, so take the release
   // from git: otherwise the stamp ships null version fields and the badge falls
   // through to a backend process version that never moves with the tree.
-  if (local.source === "local" && !env.HERMES_PAYLOAD_VERSION && !env.HERMES_PAYLOAD_TAG) {
+  if ((local.source === "local" || local.source === "ci") && !env.HERMES_PAYLOAD_VERSION && !env.HERMES_PAYLOAD_TAG) {
     Object.assign(local, fromGitVersion(repoRoot, execFn))
   }
   return local

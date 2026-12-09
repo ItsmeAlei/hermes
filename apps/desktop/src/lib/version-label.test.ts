@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { releaseOnly, sameVersionLine, shortVersion } from './version-label'
+import { badgeVersion, sameVersionLine, shortVersion } from './version-label'
 
 describe('shortVersion', () => {
   it('keeps the distance past the release and drops the commit', (): void => {
@@ -23,16 +23,25 @@ describe('shortVersion', () => {
   })
 })
 
-describe('releaseOnly', () => {
-  it('drops everything past the release for the badge', (): void => {
-    expect(releaseOnly('1.0.1+0.g386e9b8')).toBe('1.0.1')
-    expect(releaseOnly('v1.0.1+2.g8421f31.dirty')).toBe('1.0.1')
-    expect(releaseOnly('1.0.1+0')).toBe('1.0.1')
-    expect(releaseOnly('1.0.1')).toBe('1.0.1')
+describe('badgeVersion', () => {
+  it('folds the commits since the release into the patch', (): void => {
+    expect(badgeVersion('1.0.0+3.g386e9b8')).toBe('1.0.3')
+    expect(badgeVersion('v1.0.1+2.g8421f31.dirty')).toBe('1.0.3')
+    expect(badgeVersion('1.0.0+3')).toBe('1.0.3')
+  })
+
+  it('reads a build on its own tag exactly as tagged', (): void => {
+    expect(badgeVersion('1.0.1+0.g386e9b8')).toBe('1.0.1')
+    expect(badgeVersion('1.0.1+0')).toBe('1.0.1')
+    expect(badgeVersion('1.0.1')).toBe('1.0.1')
+  })
+
+  it('moves one patch per update', (): void => {
+    expect(badgeVersion('1.0.0+4')).toBe('1.0.4')
   })
 
   it('keeps `+0` when there is no release in front of it', (): void => {
-    expect(releaseOnly('git.386e9b8')).toBe('+0')
+    expect(badgeVersion('git.386e9b8')).toBe('+0')
   })
 })
 

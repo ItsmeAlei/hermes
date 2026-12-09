@@ -43,7 +43,7 @@ import { rollbackSentence } from '@/lib/update-copy'
 import { formatPercentUsed, formatResetsIn } from '@/lib/usage-percent'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
-import { releaseOnly } from '@/lib/version-label'
+import { badgeVersion } from '@/lib/version-label'
 import { resolveVersionStatus } from '@/lib/version-status'
 import { requestGatewayForActiveRoute } from '@/store/active-route-request'
 import type { ApprovalModeRequester } from '@/store/approval-mode'
@@ -528,6 +528,8 @@ export function useStatusbarItems({
 
   const rollbackBody = t.settings.about.channel.rollbackBody
 
+  const clientBadgeSource = desktopVersion?.clientVersion || desktopVersion?.appVersion
+
   const clientVersionItem = useMemo<StatusbarItem>(() => {
     const applying = updateApply.applying || updateApply.stage === 'restart'
 
@@ -545,15 +547,16 @@ export function useStatusbarItems({
       sha: updateStatus?.currentSha?.slice(0, 7) ?? null,
       target: 'client',
       updateAvailable: updateStatus?.updateAvailable,
-      // The badge names the release alone; every other surface keeps `+<n>`.
-      version: desktopVersion?.appVersion ? releaseOnly(desktopVersion.appVersion) : null
+      // This machine's live install first: `hermes update` moves it without
+      // rebuilding the app, while the baked stamp behind appVersion never does.
+      version: clientBadgeSource ? badgeVersion(clientBadgeSource) : null
     })
 
     // A Webapp served by Hermes Cloud: Cloud updates it, so there is no version/update pill to open.
     return versionItem('client', status, applying, copy.toggleVersion, cloudOwnsUpdates.client)
   }, [
     cloudOwnsUpdates.client,
-    desktopVersion?.appVersion,
+    clientBadgeSource,
     connection?.mode,
     copy,
     updateApply.applying,
