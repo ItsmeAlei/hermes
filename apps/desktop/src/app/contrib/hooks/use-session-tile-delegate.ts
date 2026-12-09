@@ -429,7 +429,8 @@ export function useSessionTileDelegate({
           confirmMessage: result.confirm_message,
           failureMessage: translateNow('desktop.modelSwitchFailed'),
           model,
-          requestConfirmed: () => request(true)
+          requestConfirmed: () => request(true),
+          sessionId: storedSessionId ?? runtimeId
         })
       },
       // Gateway reconnect (sleep/wake, backend respawn): every stored→runtime

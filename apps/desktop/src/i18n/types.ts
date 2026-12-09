@@ -4499,6 +4499,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     modelSwitchConfirmLabel: string
     modelSwitchConfirmTitle: (model: string) => string
     modelSwitchConfirmTitleFallback: string
+    modelSwitchDontAskLabel: string
     modelSwitchFailed: string
     modelSwitchKeepLabel: string
     modelSwitchStaleNotice: string

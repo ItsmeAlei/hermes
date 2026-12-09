@@ -4962,6 +4962,7 @@ export const zhOverrides = {
     modelSwitchConfirmLabel: '仍然切换',
     modelSwitchConfirmTitle: (model: string) => `切换到 ${model}？`,
     modelSwitchConfirmTitleFallback: '切换模型？',
+    modelSwitchDontAskLabel: '不再询问',
     modelSwitchFailed: '模型切换失败',
     modelSwitchKeepLabel: '保留当前模型',
     modelSwitchStaleNotice: '选择已更改 — 未应用模型切换。',

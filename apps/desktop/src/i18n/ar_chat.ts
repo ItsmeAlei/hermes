@@ -469,6 +469,7 @@ export const arChat = {
     modelSwitchConfirmLabel: 'التبديل على أي حال',
     modelSwitchConfirmTitle: (model: string) => `التبديل إلى ${model}؟`,
     modelSwitchConfirmTitleFallback: 'تبديل النموذج؟',
+    modelSwitchDontAskLabel: 'عدم السؤال مرة أخرى',
     modelSwitchFailed: 'فشل تبديل النموذج',
     modelSwitchKeepLabel: 'الاحتفاظ بالنموذج الحالي',
     modelSwitchStaleNotice: 'تغيّر الاختيار — لم يتم تطبيق تبديل النموذج.',

@@ -492,6 +492,7 @@ export const zhHantChat = {
     modelSwitchConfirmLabel: '仍然切換',
     modelSwitchConfirmTitle: (model: string) => `切換到 ${model}？`,
     modelSwitchConfirmTitleFallback: '切換模型？',
+    modelSwitchDontAskLabel: '不再詢問',
     modelSwitchFailed: '模型切換失敗',
     modelSwitchKeepLabel: '保留目前模型',
     modelSwitchStaleNotice: '選擇已變更 — 未套用模型切換。',

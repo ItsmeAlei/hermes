@@ -5782,6 +5782,7 @@ export const frOverrides = {
     modelSwitchConfirmLabel: 'Changer quand même',
     modelSwitchConfirmTitle: model => `Passer à ${model} ?`,
     modelSwitchConfirmTitleFallback: 'Changer de modèle ?',
+    modelSwitchDontAskLabel: 'Ne plus demander',
     modelSwitchFailed: 'Échec du changement de modèle',
     modelSwitchKeepLabel: 'Conserver le modèle actuel',
     modelSwitchStaleNotice: "La sélection a changé — le changement de modèle n'a pas été appliqué.",

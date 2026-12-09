@@ -748,6 +748,8 @@ export function useModelControls({
               retryToken = beginModelPick(pickKey, retryBefore, readSnapshot(), retryBaseRevision)
             },
             requestConfirmed: () => requestSwitch(true),
+            // "Don't ask again" is remembered per session (stored id survives a resume).
+            sessionId: liveSessionId ? ($sessionStates.get()[liveSessionId]?.storedSessionId ?? liveSessionId) : null,
             finish: confirmedResult => {
               if (retryToken !== null) {
                 handleApplied(retryToken, confirmedResult)

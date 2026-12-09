@@ -99,6 +99,7 @@ export function handleDeferredPickEvent(ctx: GatewayEventContext): boolean {
       // token: the same canonical model mutation the TUI resends.
       requestConfirmed: () =>
         requestGatewayForAgent(connectionId, profile, 'session.model', { confirm: update.confirm, payload: pick, session_id: sessionId }),
+      sessionId: deps.sessionStateByRuntimeIdRef?.current.get(sessionId)?.storedSessionId ?? sessionId,
       finish: invalidate
     }).then(applied => {
       if (!applied) {

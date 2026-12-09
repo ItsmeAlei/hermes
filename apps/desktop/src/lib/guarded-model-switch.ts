@@ -1,5 +1,6 @@
 import { translateNow } from '@/i18n'
 import { confirm } from '@/store/confirm'
+import { modelSwitchPromptSkipped, skipModelSwitchPrompt } from '@/store/model-switch-prompt-skip'
 import { notify, notifyError } from '@/store/notifications'
 
 /** The gateway's model-switch handshake shape — shared by `config.set model`
@@ -29,6 +30,9 @@ export interface SurfaceModelSwitchConfirmOptions<T extends GuardedModelSwitchRe
   repaint?: () => void
   /** Resend the switch WITH `confirm_expensive_model: true`. */
   requestConfirmed: () => Promise<T | undefined>
+  /** The session the switch is for (its stored id when known). Enables the
+   *  dialog's "Don't ask again", which stops the prompt for this session only. */
+  sessionId?: null | string
   /** Undo the optimistic repaint when the confirmed resend fails. Return
    *  `'confirmed'` when an authoritative server event already confirmed this
    *  exact switch despite the RPC timeout. */
@@ -56,15 +60,38 @@ export interface SurfaceModelSwitchConfirmOptions<T extends GuardedModelSwitchRe
 export async function surfaceModelSwitchConfirm<T extends GuardedModelSwitchResult>(
   options: SurfaceModelSwitchConfirmOptions<T>
 ): Promise<boolean> {
-  const accepted = await confirm({
-    cancelLabel: translateNow('desktop.modelSwitchKeepLabel'),
-    confirmLabel: translateNow('desktop.modelSwitchConfirmLabel'),
-    description: options.confirmMessage?.trim() || translateNow('desktop.modelSwitchConfirmBody'),
-    destructive: true,
-    title: options.model
-      ? translateNow('desktop.modelSwitchConfirmTitle', options.model)
-      : translateNow('desktop.modelSwitchConfirmTitleFallback')
-  })
+  const sessionId = options.sessionId || null
+  let dontAskAgain = false
+
+  // "Don't ask again" was chosen in this session earlier: switch without asking.
+  const accepted =
+    modelSwitchPromptSkipped(sessionId) ||
+    (await confirm({
+      cancelLabel: translateNow('desktop.modelSwitchKeepLabel'),
+      confirmLabel: translateNow('desktop.modelSwitchConfirmLabel'),
+      description: options.confirmMessage?.trim() || translateNow('desktop.modelSwitchConfirmBody'),
+      destructive: true,
+      // Switches now AND stops asking for the rest of this session. Other
+      // sessions, and the gateway's own threshold, are left alone.
+      ...(sessionId
+        ? {
+            secondaryAction: {
+              label: translateNow('desktop.modelSwitchDontAskLabel'),
+              onClick: () => {
+                dontAskAgain = true
+              }
+            }
+          }
+        : {}),
+      title: options.model
+        ? translateNow('desktop.modelSwitchConfirmTitle', options.model)
+        : translateNow('desktop.modelSwitchConfirmTitleFallback')
+    })) ||
+    dontAskAgain
+
+  if (dontAskAgain) {
+    skipModelSwitchPrompt(sessionId)
+  }
 
   if (!accepted) {
     return false

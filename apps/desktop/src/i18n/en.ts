@@ -5086,6 +5086,7 @@ export const en: Translations = {
     modelSwitchConfirmLabel: 'Switch anyway',
     modelSwitchConfirmTitle: (model: string) => `Switch to ${model}?`,
     modelSwitchConfirmTitleFallback: 'Switch models?',
+    modelSwitchDontAskLabel: "Don't ask again",
     modelSwitchFailed: 'Model switch failed',
     modelSwitchKeepLabel: 'Keep current model',
     modelSwitchStaleNotice: 'Selection changed — the model switch was not applied.',

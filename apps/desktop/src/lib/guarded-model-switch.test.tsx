@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ConfirmHost } from '@/components/confirm-host'
+import { resetModelSwitchPromptSkip } from '@/store/model-switch-prompt-skip'
 
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from './guarded-model-switch'
 
@@ -11,7 +12,11 @@ vi.mock('@/store/notifications', () => ({
   notifyError: vi.fn()
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+  resetModelSwitchPromptSkip()
+})
 
 /** Shaped like the gateway's: blank lines separate the guard's paragraphs. */
 const GUARD_MESSAGE =
@@ -19,14 +24,15 @@ const GUARD_MESSAGE =
 
 type SwitchResult = GuardedModelSwitchResult & { value: string }
 
-function ask() {
+function ask(sessionId?: string) {
   const requestConfirmed = vi.fn(async (): Promise<SwitchResult> => ({ value: 'perplexity/sonar-deep-research' }))
 
   const answer = surfaceModelSwitchConfirm({
     confirmMessage: GUARD_MESSAGE,
     failureMessage: 'Model switch failed',
     model: 'perplexity/sonar-deep-research',
-    requestConfirmed
+    requestConfirmed,
+    sessionId
   })
 
   return { answer, requestConfirmed }
@@ -63,5 +69,42 @@ describe('surfaceModelSwitchConfirm through the shell dialog', () => {
 
     await expect(answer).resolves.toBe(true)
     expect(requestConfirmed).toHaveBeenCalledTimes(1)
+  })
+
+  it('"Don\'t ask again" switches now and stops asking in that session only', async () => {
+    render(<ConfirmHost />)
+
+    const first = ask('session-a')
+
+    fireEvent.click(await screen.findByRole('button', { name: "Don't ask again" }))
+
+    await expect(first.answer).resolves.toBe(true)
+    expect(first.requestConfirmed).toHaveBeenCalledTimes(1)
+
+    // Same session: no dialog, the confirmed resend goes straight out.
+    const again = ask('session-a')
+
+    await expect(again.answer).resolves.toBe(true)
+    expect(again.requestConfirmed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Another session still asks.
+    const other = ask('session-b')
+
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep current model' }))
+    await expect(other.answer).resolves.toBe(false)
+    expect(other.requestConfirmed).not.toHaveBeenCalled()
+  })
+
+  it('hides "Don\'t ask again" when the switch has no session', async () => {
+    render(<ConfirmHost />)
+
+    const { answer } = ask()
+
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "Don't ask again" })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep current model' }))
+    await expect(answer).resolves.toBe(false)
   })
 })

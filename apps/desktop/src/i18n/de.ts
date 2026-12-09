@@ -5775,6 +5775,7 @@ export const deOverrides = {
     modelSwitchConfirmLabel: 'Trotzdem wechseln',
     modelSwitchConfirmTitle: (model: string) => `Zu ${model} wechseln?`,
     modelSwitchConfirmTitleFallback: 'Modell wechseln?',
+    modelSwitchDontAskLabel: 'Nicht mehr fragen',
     modelSwitchFailed: 'Modellwechsel fehlgeschlagen',
     modelSwitchKeepLabel: 'Aktuelles Modell behalten',
     modelSwitchStaleNotice: 'Auswahl geändert – der Modellwechsel wurde nicht angewendet.',

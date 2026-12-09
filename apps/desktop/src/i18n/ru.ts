@@ -4125,6 +4125,7 @@ export const ruOverrides = {
     modelSwitchConfirmLabel: 'Всё равно переключить',
     modelSwitchConfirmTitle: (model: string) => `Переключиться на ${model}?`,
     modelSwitchConfirmTitleFallback: 'Сменить модель?',
+    modelSwitchDontAskLabel: 'Больше не спрашивать',
     modelSwitchFailed: 'Смена модели не удалась',
     modelSwitchKeepLabel: 'Оставить текущую модель',
     modelSwitchStaleNotice: 'Выбор изменился — смена модели не применена.',

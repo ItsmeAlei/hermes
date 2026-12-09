@@ -5755,6 +5755,7 @@ export const esOverrides = {
     modelSwitchConfirmLabel: 'Cambiar de todos modos',
     modelSwitchConfirmTitle: (model: string) => `¿Cambiar a ${model}?`,
     modelSwitchConfirmTitleFallback: '¿Cambiar de modelo?',
+    modelSwitchDontAskLabel: 'No volver a preguntar',
     modelSwitchFailed: 'No se pudo cambiar de modelo',
     modelSwitchKeepLabel: 'Mantener el modelo actual',
     modelSwitchStaleNotice: 'La selección cambió: no se aplicó el cambio de modelo.',
