@@ -97,3 +97,27 @@ describe('portal picker telemetry wiring', () => {
     classic.unmount()
   })
 })
+
+describe('picker provider order', () => {
+  it('moves the Nous free-tier and OpenAI API groups to the bottom, keeping the rest in catalog order', () => {
+    const { result } = renderHook(() =>
+      usePickerProviders({
+        customModels: [],
+        localModelsShown: false,
+        providers: [
+          { models: ['o'], name: 'OpenAI API', slug: 'openai-api' },
+          {
+            free_tier_row: true,
+            models: ['nous/welcome'],
+            name: 'Nous · free tier',
+            slug: 'nous'
+          },
+          { models: ['a'], name: 'Anthropic', slug: 'anthropic' },
+          { models: ['g'], name: 'Google', slug: 'google' }
+        ]
+      })
+    )
+
+    expect(result.current.map(provider => provider.slug)).toEqual(['anthropic', 'google', 'nous', 'openai-api'])
+  })
+})

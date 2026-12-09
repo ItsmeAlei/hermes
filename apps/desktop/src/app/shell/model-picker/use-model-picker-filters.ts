@@ -258,6 +258,23 @@ export function useSelectModelFamily({
   )
 }
 
+// Groups the user scrolls past to reach their own providers: the no-account
+// Nous free-tier route (matched by its flag, never its copy) and the raw OpenAI
+// API key route. They keep this order, under every other group.
+const TRAILING_PROVIDERS: readonly ((provider: ModelOptionProvider) => boolean)[] = [
+  provider => provider.free_tier_row === true,
+  provider => provider.slug === 'openai-api'
+]
+
+// -1 (every other group) sorts ahead of 0, 1, …; sort is stable, so the
+// catalog's own order holds within each rank.
+const trailingRank = (provider: ModelOptionProvider) => TRAILING_PROVIDERS.findIndex(matches => matches(provider))
+
+/** Catalog order, with the trailing groups moved to the bottom. */
+function orderPickerProviders(providers: readonly ModelOptionProvider[]): ModelOptionProvider[] {
+  return [...providers].sort((a, b) => trailingRank(a) - trailingRank(b))
+}
+
 
 /** The catalog's provider rows, custom models merged in, resolved once. */
 export function usePickerProviders({
@@ -271,16 +288,18 @@ export function usePickerProviders({
 }): readonly ModelOptionProvider[] {
   const resolved = useMemo(
     () =>
-      withCustomModels(
-        providers?.filter(
-          provider =>
-            provider.slug.toLowerCase() !== 'moa' &&
-            // Strict --local gate on native Desktop: staged local models exist
-            // on disk, but without the flag the GUI doesn't offer them. The
-            // Webapp has no flag and offers what the backend advertises.
-            (localModelsShown || provider.slug !== LOCAL_PROVIDER_SLUG)
-        ) ?? [],
-        customModels
+      orderPickerProviders(
+        withCustomModels(
+          providers?.filter(
+            provider =>
+              provider.slug.toLowerCase() !== 'moa' &&
+              // Strict --local gate on native Desktop: staged local models exist
+              // on disk, but without the flag the GUI doesn't offer them. The
+              // Webapp has no flag and offers what the backend advertises.
+              (localModelsShown || provider.slug !== LOCAL_PROVIDER_SLUG)
+          ) ?? [],
+          customModels
+        )
       ),
     [providers, localModelsShown, customModels]
   )
