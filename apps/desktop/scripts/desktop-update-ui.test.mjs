@@ -130,17 +130,18 @@ test('a finished update reads 100% and a server without percent keeps the loader
 })
 
 test.each([
-  [null, 'Building the apps\n32s elapsed'],
-  [120, 'Building the apps\n32s elapsed\nAbout 2 min left'],
-  [75, 'Building the apps\n32s elapsed\nAbout 1 min left'],
-  [41, 'Building the apps\n32s elapsed\nAbout 45s left'],
-  [0, 'Building the apps\n32s elapsed\nAlmost done']
-])('shows the projected time left (%s s) under the elapsed time', async (remaining, expected) => {
+  [null, ''],
+  [120, 'About 2 min left'],
+  [75, 'About 1 min left'],
+  [41, 'About 45s left'],
+  [0, 'Almost done']
+])('shows the projected time left (%s s) as its own line under the elapsed time', async (remaining, expected) => {
   const fetch = vi.fn(async () => ({
     ok: true,
     json: async () => ({ status: 'running', message: 'Building the apps', percent: 28, elapsed_seconds: 32, remaining_seconds: remaining })
   }))
   const document = openPage(fetch)
   await vi.advanceTimersByTimeAsync(0)
-  assert.equal(document.getElementById('line').textContent, expected)
+  assert.equal(document.getElementById('line').textContent, 'Building the apps\n32s elapsed')
+  assert.equal(document.getElementById('eta').textContent, expected)
 })

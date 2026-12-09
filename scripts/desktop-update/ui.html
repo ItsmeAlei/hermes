@@ -21,9 +21,10 @@
     (windows.ps1 weights its stages; see Set-UiStageBand). Servers without it
     keep the loader-only layout. The page never estimates on its own, and
     never moves the bar backwards. Green is the desktop's --ui-green.
-  - Time left: a third line from the orchestrator's `remaining_seconds`
-    (windows.ps1 projects it from recent runs in the hand-off log). Omitted
-    when the server sends none.
+  - Time left: its own line under the stage/elapsed line, one flex gap
+    below it (the same gap as title -> stage), from the orchestrator's
+    `remaining_seconds` (windows.ps1 projects it from recent runs in the
+    hand-off log). Hidden when the server sends none.
   - Appearance follows the OS. Dark seeds are the installer's neutral
     charcoal (#232323 base, foreground #d6d6d6) — never brand blue.
 -->
@@ -140,6 +141,7 @@
   }
   body.done #loader, body.error #loader, body.disconnected #loader { display: none; }
   body.error #progress, body.disconnected #progress { display: none; }
+  #eta:empty, body.done #eta, body.error #eta, body.disconnected #eta { display: none; }
   body.done #glyph, body.error #glyph, body.disconnected #glyph { display: flex; }
 </style>
 </head>
@@ -153,6 +155,7 @@
     </div>
     <h2 id="title">Updating Hermes</h2>
     <p id="line">Hermes will open once done.</p>
+    <p id="eta"></p>
   </div>
 <script>
   /* ── Fourier Flow loader, ported verbatim from loader.tsx ─────────────── */
@@ -246,6 +249,7 @@
   /* ── Event listener: running stage or terminal outcome ───────────────── */
   const titleEl = document.getElementById('title')
   const lineEl = document.getElementById('line')
+  const etaEl = document.getElementById('eta')
   const glyphEl = document.getElementById('glyph')
   const progressEl = document.getElementById('progress')
   const fillEl = document.getElementById('fill')
@@ -291,8 +295,8 @@
       const remaining = state.remaining_seconds == null ? NaN : Number(state.remaining_seconds)
       const lines = [stage]
       if (Number.isFinite(elapsed) && elapsed >= 0) lines.push(elapsedText(Math.floor(elapsed)))
-      if (Number.isFinite(remaining) && remaining >= 0) lines.push(remainingText(remaining))
       lineEl.textContent = lines.join('\n')
+      etaEl.textContent = Number.isFinite(remaining) && remaining >= 0 ? remainingText(remaining) : ''
     } else if (state.status === 'done') {
       if (shownPercent !== null) showPercent(100)
       settle('done')

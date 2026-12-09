@@ -534,10 +534,7 @@ function Get-UiRemainingText {
 }
 
 function Get-UiProgressLine {
-    $line = "$script:UiStage`r`n$(Get-UiElapsedText)"
-    $left = Get-UiRemainingText
-    if ($left) { $line += "`r`n$left" }
-    return $line
+    return "$script:UiStage`r`n$(Get-UiElapsedText)"
 }
 
 # ── Weighted completion ────────────────────────────────────────────────────
@@ -715,6 +712,7 @@ function Publish-UiProgress([string]$Message) {
     if ($script:Ui) {
         try {
             $script:Ui.Sub.Text = Get-UiProgressLine
+            $script:Ui.Eta.Text = Get-UiRemainingText
             [System.Windows.Forms.Application]::DoEvents()
         } catch {}
     }
@@ -822,11 +820,20 @@ function Show-ProgressWindow {
         $sub.Font = New-Object System.Drawing.Font("Segoe UI", 9)
         $sub.ForeColor = $mute
         $sub.TextAlign = "TopCenter"
-        $sub.SetBounds(24, 190, 232, 48)
+        $sub.SetBounds(24, 190, 232, 32)
+        # Time left is its own group: the same ~14px of air above it that
+        # separates the title from the stage line.
+        $eta = New-Object System.Windows.Forms.Label
+        $eta.Text = Get-UiRemainingText
+        $eta.Font = $sub.Font
+        $eta.ForeColor = $mute
+        $eta.TextAlign = "TopCenter"
+        $eta.SetBounds(24, 236, 232, 18)
         $form.Controls.Add($bar)
         $form.Controls.Add($percentLabel)
         $form.Controls.Add($title)
         $form.Controls.Add($sub)
+        $form.Controls.Add($eta)
         $form.Show()
         # `cmd start /b` spawned us backgrounded, so the card comes up
         # behind everything without one explicit activation. Claim it ONCE
@@ -837,7 +844,7 @@ function Show-ProgressWindow {
             if ($script:Win32) { [HermesHandoff.Win32]::SetForegroundWindow($form.Handle) | Out-Null }
         } catch {}
         [System.Windows.Forms.Application]::DoEvents()
-        $script:Ui = [pscustomobject]@{ Form = $form; Bar = $bar; Fill = $fill; Percent = $percentLabel; Title = $title; Sub = $sub; Timer = $null }
+        $script:Ui = [pscustomobject]@{ Form = $form; Bar = $bar; Fill = $fill; Percent = $percentLabel; Title = $title; Sub = $sub; Eta = $eta; Timer = $null }
         Update-UiPercent
         $timer = New-Object System.Windows.Forms.Timer
         $timer.Interval = 1000
@@ -845,6 +852,7 @@ function Show-ProgressWindow {
             if ($script:Ui -and $script:Ui.Sub) {
                 $script:Ui.Sub.Text = Get-UiProgressLine
                 Update-UiPercent
+                $script:Ui.Eta.Text = Get-UiRemainingText
             }
         })
         $script:Ui.Timer = $timer
@@ -873,6 +881,7 @@ function Show-ErrorFinale([string]$Message) {
         if ($ui.Timer) { $ui.Timer.Stop() }
         $ui.Bar.Visible = $false
         $ui.Percent.Visible = $false
+        $ui.Eta.Visible = $false
         $ui.Title.Text = "Failed to update"
         $ui.Sub.Text = "Run `"hermes debug share`" in a terminal to send a report."
         $close = New-Object System.Windows.Forms.Button
@@ -916,6 +925,7 @@ function Show-ManualFinale([string]$Message) {
         if ($ui.Timer) { $ui.Timer.Stop() }
         $ui.Bar.Visible = $false
         $ui.Percent.Visible = $false
+        $ui.Eta.Visible = $false
         $ui.Title.Text = "Update complete"
         $ui.Sub.Text = $Message
         $close = New-Object System.Windows.Forms.Button
