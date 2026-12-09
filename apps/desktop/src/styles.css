@@ -83,7 +83,8 @@
     .glyph-spinner__strip,
     .decode-cursor-blink,
     .portal-indicator-spin,
-    .portal-indicator-orbit
+    .portal-indicator-orbit,
+    .home-eta-spinner
   ),
 :root[data-renderer-animations-paused] .arc-border::before,
 :root[data-renderer-animations-paused] .arc-glow::before,
@@ -4688,4 +4689,30 @@ html[data-hermes-desktop-host='browser'] [data-remote-screen-cursor] {
   box-shadow:
     0 0 0 1px var(--section-outline),
     0 0 4px color-mix(in srgb, var(--section-outline) 55%, transparent);
+}
+
+/* Glowing blue arc beside the home icon's "Running 9m" / "~2m left" label
+   (app/chat/sidebar/home-turn-eta.tsx). Alv2 wants it to spin whenever Hermes
+   works, so it deliberately outranks the blanket reduced-motion rule above
+   (more specific selector + !important); it still pauses with the window. */
+.home-eta-spinner {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 1.5px solid transparent;
+  border-top-color: rgb(56 189 248);
+  border-right-color: rgb(56 189 248);
+  border-radius: 9999px;
+  filter: drop-shadow(0 0 3px rgb(56 189 248));
+}
+
+span.home-eta-spinner[data-slot='home-turn-eta-spinner'] {
+  animation: home-eta-spin 0.9s linear infinite !important;
+}
+
+@keyframes home-eta-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
