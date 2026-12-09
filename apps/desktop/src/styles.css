@@ -1372,6 +1372,28 @@
   --arc-c2: color-mix(in srgb, var(--arc-c1) 45%, transparent);
 }
 
+/* The open session's row: the light orbits it while the other session rows dim
+   so it reads as the one you're in. Opacity only (compositor), and a dimmed row
+   comes back to full strength under the pointer or keyboard focus, so it never
+   reads as disabled. Gated on a rendered current row, not on "a session is
+   open": a filtered-out open session would otherwise dim the list around
+   nothing. Rows open in another pane aren't "unopened" and stay full. */
+[data-session-row] {
+  transition: opacity 160ms ease-out;
+}
+
+[data-slot='sidebar']:has([data-current-session])
+  [data-session-row]:not([data-current-session], [data-open-elsewhere], :hover, :focus-within) {
+  opacity: 0.55;
+}
+
+/* Slower than the composer's working arc: it is ambient, it never stops. */
+.arc-border.arc-current,
+:root.dark .arc-border.arc-current {
+  --arc-width: 0.09375rem;
+  --arc-duration: 3.6s;
+}
+
 /* HUD composer — same travelling arc as a working sidebar row, 2px and pill-
    rounded to match the bar. */
 .arc-border.arc-composer,
@@ -1386,6 +1408,11 @@
 @media (prefers-reduced-motion: reduce) {
   .arc-border::before {
     animation: none;
+  }
+
+  /* No orbit: the current row keeps a still, even glow on its outline instead. */
+  .arc-border.arc-current::before {
+    background: color-mix(in srgb, var(--arc-c1) 55%, transparent);
   }
 }
 

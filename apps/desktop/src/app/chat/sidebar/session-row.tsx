@@ -394,7 +394,13 @@ function SidebarSessionRowImpl({
           dragging && 'z-10 cursor-grabbing bg-(--ui-sidebar-surface-background)',
           className
         )}
+        // The current session wears the orbiting light and the rest of the list
+        // dims around it (styles.css, `[data-session-row]`). Rows open in another
+        // pane aren't "unopened", so they keep full strength.
+        data-current-session={isSelected ? '' : undefined}
         data-glass-opaque={dragging ? '' : undefined}
+        data-open-elsewhere={openUnfocused ? '' : undefined}
+        data-session-row=""
         data-working={liveTurn ? 'true' : undefined}
         // The row runs BOTH drags off one press, and each declines outside its
         // own region — so no timing/arbitration rule is needed and neither can
@@ -664,6 +670,9 @@ function SidebarSessionRowImpl({
             )
           })()}
         </SidebarRowCluster>
+        {/* A light orbiting the open session's outline: the shared flush row arc,
+            out of flow and pointer-transparent, so it never shifts or eats a click. */}
+        {isSelected && <span aria-hidden className="arc-border arc-row arc-current" />}
       </SidebarRowShell>
     </SessionContextMenu>
   )

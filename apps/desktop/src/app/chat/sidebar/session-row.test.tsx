@@ -166,12 +166,12 @@ function makeSession(overrides: Partial<SessionInfo> & { title: string }): Sessi
 
 const noop = vi.fn()
 
-const renderRow = (session: SessionInfo, extra?: { card?: boolean }) =>
+const renderRow = (session: SessionInfo, extra?: { card?: boolean; isSelected?: boolean }) =>
   render(
     <SidebarSessionRow
       card={extra?.card}
       isPinned={false}
-      isSelected={false}
+      isSelected={extra?.isSelected ?? false}
       onArchive={noop}
       onDelete={noop}
       onPin={noop}
@@ -182,7 +182,27 @@ const renderRow = (session: SessionInfo, extra?: { card?: boolean }) =>
     />
   )
 
-// HADESK-284 removes the `.arc-border.arc-row` border sweep from sidebar rows everywhere.
+// HADESK-284 removes the `.arc-border.arc-row` border sweep from sidebar rows as a
+// running indicator; only the open session wears an arc (see "current session").
+describe('SidebarSessionRow current session', () => {
+  it('orbits a light around the open session and marks it as current', () => {
+    const { container } = renderRow(makeSession({ title: 'Open' }), { isSelected: true })
+    const row = container.querySelector('[data-session-row]')
+
+    expect(row?.hasAttribute('data-current-session')).toBe(true)
+    expect(row?.querySelector('.arc-border.arc-current')?.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('leaves other sessions unmarked, so the sidebar can dim them', () => {
+    const { container } = renderRow(makeSession({ title: 'Other' }))
+    const row = container.querySelector('[data-session-row]')
+
+    expect(row).not.toBeNull()
+    expect(row?.hasAttribute('data-current-session')).toBe(false)
+    expect(container.querySelector('.arc-current')).toBeNull()
+  })
+})
+
 describe('SidebarSessionRow running indicator', () => {
   afterEach(() => {
     clearAllSessionStates()
