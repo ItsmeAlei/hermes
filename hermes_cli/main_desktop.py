@@ -1467,6 +1467,31 @@ def _diagnose_esbuild_ignore_scripts(output: Optional[str]) -> None:
     print("    root so the next build reinstalls every workspace.")
 
 
+def _package_desktop_into_staging(desktop_dir: Path, staging_dir: Path, *, pnpm: str, env: dict) -> None:
+    """Fill *staging_dir* with the packaged app: patched from the live app when only its bundles
+    changed since that app was packed (hermes_cli/desktop_patch.py), else a full electron-builder
+    pack that records its packaging fingerprint for the next update."""
+    from hermes_cli.desktop_patch import packaging_fingerprint, patch_staged_desktop_app, write_packaging_receipt
+    from hermes_cli.source_build import run_in_custody
+
+    project_root = desktop_dir.parents[1]
+    if patch_staged_desktop_app(
+        desktop_dir, staging_dir, live_executable=_desktop_packaged_executable(desktop_dir), env=env,
+        run=lambda command: run_in_custody(project_root, command, "Patching the desktop app",
+                                           cwd=desktop_dir, env=env),
+    ):
+        print("  ✓ Patched the desktop app: only its bundles changed since it was packaged")
+        return
+    # Read before packing: the receipt names the inputs this pack was built from.
+    fingerprint = packaging_fingerprint(project_root, env)
+    run_in_custody(project_root, [pnpm, "run", "builder", "--dir", "--publish", "never",
+                   f"-c.directories.output={staging_dir}"], "Packaging the desktop app",
+                   cwd=desktop_dir, env=env)
+    staged = _desktop_packaged_executable_in(staging_dir)
+    if staged is not None and sys.platform != "darwin":
+        write_packaging_receipt(staged.parent / "resources", fingerprint)
+
+
 def build_prepared_desktop(desktop_dir: Path, *, source_mode: bool, pnpm: str, env: dict,
                            icons: Path | None = None) -> Optional[Path]:
     """Build prepared desktop sources, then publish the verified staged app."""
@@ -1509,9 +1534,7 @@ def build_prepared_desktop(desktop_dir: Path, *, source_mode: bool, pnpm: str, e
             from hermes_cli.update_stage import publish_stage
 
             publish_stage("Packaging the desktop app")
-            run_in_custody(desktop_dir.parents[1], [pnpm, "run", "builder", "--dir", "--publish", "never",
-                           f"-c.directories.output={staging_dir}"], "Packaging the desktop app",
-                           cwd=desktop_dir, env=build_env)
+            _package_desktop_into_staging(desktop_dir, staging_dir, pnpm=pnpm, env=build_env)
         packaged_executable = (
             _promote_staged_desktop_app(desktop_dir, staging_dir) if staging_dir is not None else None
         )
