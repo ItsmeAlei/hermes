@@ -11,6 +11,8 @@ import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu
 import { I18nProvider } from '@/i18n'
 import { createClientSessionState } from '@/lib/chat-runtime'
 import { queryClient } from '@/lib/query-client'
+import { $autoEffortPicks } from '@/store/auto-effort'
+import { $modelPresets } from '@/store/model-presets'
 import {
   $activeSessionId,
   $defaultReasoningEffort,
@@ -56,7 +58,68 @@ afterEach(() => {
   $selectedStoredSessionId.set(null)
   $sessionStates.set({})
   $shellChoice.set(null)
+  $modelPresets.set({})
+  $autoEffortPicks.set({})
   queryClient.clear()
+})
+
+describe('ReasoningPill on Auto', () => {
+  const pill = () => screen.getByTestId('reasoning-pill')
+
+  it('reads Auto, with the level its latest message ran at in the label', () => {
+    $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'auto' } })
+    $autoEffortPicks.set({ 'tile-runtime': 'xhigh' })
+
+    render(
+      <SessionViewProvider value={tileView('xhigh')}>
+        <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('Auto')
+    expect(pill().getAttribute('aria-label')).toBe('Effort: Auto (Extra High)')
+  })
+
+  it('reads plain Auto before the first message, even while the session level is unknown', () => {
+    $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'auto' } })
+    const view = { ...tileView(''), $reasoningEffortPending: atom(true) }
+
+    render(
+      <SessionViewProvider value={view}>
+        <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('Auto')
+    expect(pill().getAttribute('aria-label')).toBe('Effort: Auto')
+  })
+
+  it('finds Auto saved under the catalog slug of an aliased provider', () => {
+    $modelPresets.set({ 'local::tile/claude-sonnet': { effort: 'auto' } })
+
+    render(
+      <SessionViewProvider value={tileView('high')}>
+        <ReasoningPill
+          disabled={false}
+          model={modelState({ catalogProviderSlug: 'local', model: 'tile/claude-sonnet', provider: 'custom:local' })}
+        />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('Auto')
+  })
+
+  it('shows the level when the model is not on Auto', () => {
+    $modelPresets.set({ 'anthropic::tile/claude-sonnet': { effort: 'high' } })
+
+    render(
+      <SessionViewProvider value={tileView('high')}>
+        <ReasoningPill disabled={false} model={modelState({ model: 'tile/claude-sonnet', provider: 'anthropic' })} />
+      </SessionViewProvider>
+    )
+
+    expect(pill().textContent).toBe('High')
+  })
 })
 
 describe('ReasoningPill', () => {

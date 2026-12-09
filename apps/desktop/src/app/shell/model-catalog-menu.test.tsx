@@ -155,6 +155,45 @@ describe('the current row effort', () => {
   })
 })
 
+describe('Auto effort on catalog rows', () => {
+  it('labels the current model Auto when the chat runs it, not the level it last picked', async () => {
+    renderMenu(
+      { effort: 'high', model: 'gemini-2.5-flash', provider: 'google' },
+      { autoEffort: { on: true, picked: 'high' } }
+    )
+
+    const row = (await screen.findByText('Gemini 2.5')).closest('[role="menuitem"]')!
+
+    expect(row.textContent).toContain('Auto')
+    expect(row.textContent).not.toContain('High')
+  })
+
+  it('labels another row Auto from its remembered preset', async () => {
+    renderMenu(
+      { effort: 'low', model: 'gemini-2.5-flash', provider: 'google' },
+      {
+        autoEffort: { on: false },
+        presetFor: (_provider, model) => (model === 'gemini-3.1-pro' ? { effort: 'auto' } : {})
+      }
+    )
+
+    const row = (await screen.findByText('Gemini 3.1 Pro')).closest('[role="menuitem"]')!
+
+    expect(row.textContent).toContain('Auto')
+  })
+
+  it('never shows Auto on a surface without it (a task override)', async () => {
+    renderMenu(
+      { effort: 'low', model: 'gemini-2.5-flash', provider: 'google' },
+      { presetFor: () => ({ effort: 'auto' }) }
+    )
+
+    const row = (await screen.findByText('Gemini 3.1 Pro')).closest('[role="menuitem"]')!
+
+    expect(row.textContent).not.toContain('Auto')
+  })
+})
+
 describe('usage-window plan rows', () => {
   it('says a spent all-model allowance once, never as a note on every row', async () => {
     getGlobalModelOptions.mockResolvedValue({

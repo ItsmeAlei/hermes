@@ -3724,6 +3724,12 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       ultrafast: string
       useStandardSpeed: string
       effort: string
+      /** The Effort row that picks a level per message. */
+      auto: string
+      /** Auto with the level it chose for the latest message, e.g. "Auto (High)". */
+      autoPicked: (level: string) => string
+      /** Tooltip for the Auto row. */
+      autoHint: string
       minimal: string
       low: string
       medium: string

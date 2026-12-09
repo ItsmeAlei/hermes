@@ -45,6 +45,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tip, TipHintLabel } from '@/components/ui/tooltip'
 import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
+import { AUTO_EFFORT, isAutoEffort } from '@/lib/auto-effort'
 import { contextBudgetLabel } from '@/lib/context-variant'
 import { triggerHaptic } from '@/lib/haptics'
 import { isSubmitEnter } from '@/lib/ime'
@@ -83,6 +84,7 @@ import { usePortalShell } from '@/store/shell-variant'
 import type { LocalModelLoadProgress, LocalRuntimeJob } from '@/types/hermes'
 
 import {
+  type AutoEffortControl,
   type DaybreakControl,
   type FastControl,
   ModelEditSubmenu,
@@ -186,6 +188,9 @@ export interface ModelChoice {
 export interface ModelMenuController {
   /** Detached task pickers can edit effort but have no speed write path. */
   allowSpeed?: boolean
+  /** A live chat's Auto effort for its CURRENT model: present only on surfaces that
+   *  send messages (Auto picks a level per send); a fixed-level picker leaves it out. */
+  autoEffort?: AutoEffortControl
   /** OpenAI Daybreak, one profile-wide switch. Absent on surfaces that can't write it; shown only on
    *  rows whose `capabilities.daybreak` says this account's catalog lists the model. */
   daybreak?: DaybreakControl
@@ -1208,7 +1213,10 @@ function ModelFamilyRow({
   // model, otherwise its remembered preset. Row label AND submenu read from
   // these so they never disagree.
   const preset = controller.presetFor(provider.slug, family.id)
-  const effEffort = isCurrent ? current.effort : (preset.effort ?? '')
+  // Auto lives in the preset (the session only ever holds the level it picked);
+  // it is never a level, so a remembered Auto leaves the row's level unset.
+  const effEffort = isCurrent ? current.effort : isAutoEffort(preset.effort) ? '' : (preset.effort ?? '')
+  const effAuto = controller.autoEffort ? isAutoEffort(preset.effort) || (isCurrent && controller.autoEffort.on) : false
   const effFast = isCurrent ? current.fast : (preset.fast ?? false)
   const effTier = isCurrent ? current.serviceTier : preset.serviceTier
 
@@ -1234,9 +1242,11 @@ function ModelFamilyRow({
     }),
     daybreak?.on ? t.shell.modelOptions.daybreak : null,
     contextControl?.on ? contextBudgetLabel(contextControl.tokens) : null,
-    (caps?.reasoning ?? true) && (isCurrent ? !current.effortPending : Boolean(effEffort))
-      ? reasoningEffortLabel(effEffort || defaultEffort, isCurrent ? current.effortWire : undefined)
-      : null
+    (caps?.reasoning ?? true) && effAuto
+      ? reasoningEffortLabel(AUTO_EFFORT)
+      : (caps?.reasoning ?? true) && (isCurrent ? !current.effortPending : Boolean(effEffort))
+        ? reasoningEffortLabel(effEffort || defaultEffort, isCurrent ? current.effortWire : undefined)
+        : null
   ].filter((setting): setting is string => Boolean(setting))
 
   // `ModelPrice` paints nothing for a payload with no rates: treat that as an
@@ -1366,6 +1376,11 @@ function ModelFamilyRow({
         {isCurrent ? <Codicon className="text-foreground" name="check" size="0.75rem" /> : null}
       </DropdownMenuSubTrigger>
       <ModelEditSubmenu
+        autoEffort={
+          controller.autoEffort
+            ? { on: effAuto, picked: isCurrent ? controller.autoEffort.picked : undefined }
+            : undefined
+        }
         canDisableReasoning={caps?.can_disable_reasoning ?? undefined}
         contextControl={contextControl}
         daybreak={daybreak}

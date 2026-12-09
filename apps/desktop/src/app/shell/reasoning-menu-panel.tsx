@@ -67,6 +67,7 @@ export function ReasoningMenuPanel(props: ModelMenuHostProps) {
         </>
       ) : null}
       <ModelOptionsContent
+        autoEffort={controller.autoEffort}
         canDisableReasoning={caps?.can_disable_reasoning ?? undefined}
         contextControl={family ? resolveContextControl(family, liveModel, providerRow?.capabilities) : undefined}
         defaultEffort={defaultEffort}

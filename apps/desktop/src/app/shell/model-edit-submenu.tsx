@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
+import { AUTO_EFFORT } from '@/lib/auto-effort'
 import { contextBudgetLabel } from '@/lib/context-variant'
 import { isThinkingEnabled, reasoningEffortClamp, resolveReasoningEffort } from '@/lib/reasoning-effort'
 
@@ -109,7 +110,18 @@ export function resolveFastControl(
   return { kind: 'none' }
 }
 
+/** Auto effort on a surface that can run it (a live chat): `on` when the
+ *  model's remembered effort is Auto, `picked` = the level Auto chose for this
+ *  chat's latest message, when known. */
+export interface AutoEffortControl {
+  on: boolean
+  picked?: ReasoningEffort
+}
+
 interface ModelEditSubmenuProps {
+  /** Offers Auto above the levels. Absent on surfaces that hold a fixed level
+   *  (a task override), which have no send to pick a level for. */
+  autoEffort?: AutoEffortControl
   /** Whether this model can turn thinking off. False on reasoning-mandatory
    *  routes, whose upstream rejects a disable — the toggle is hidden rather
    *  than offered as a control that silently does nothing. */
@@ -167,6 +179,7 @@ export function ModelEditSubmenu(props: ModelEditSubmenuProps) {
 /** The options rows themselves, container-free: the catalog mounts them in a
  *  per-row submenu, the composer's reasoning pill in its own top-level menu. */
 export function ModelOptionsContent({
+  autoEffort,
   canDisableReasoning,
   contextControl,
   daybreak,
@@ -187,10 +200,13 @@ export function ModelOptionsContent({
 
   const effortValue = resolveReasoningEffort(effort, defaultEffort)
   const clamp = reasoningEffortClamp(effortValue, effortWire)
-  const thinkingOn = isThinkingEnabled(effort, defaultEffort)
+  const autoOn = Boolean(autoEffort?.on)
+  // Auto always thinks: each send sets a real level. Turning Thinking off leaves Auto.
+  const thinkingOn = autoOn || isThinkingEnabled(effort, defaultEffort)
   const showThinkingToggle = reasoning && canDisableReasoning !== false
   const effortChoices = declaredEffortChoices(effortLevels)
-  const checkedEffort = checkedEffortChoice(effortValue, clamp?.wire, effortChoices)
+  const checkedEffort = autoOn ? AUTO_EFFORT : checkedEffortChoice(effortValue, clamp?.wire, effortChoices)
+  const autoPicked = autoOn && autoEffort?.picked ? autoEffort.picked : undefined
 
   const setFast = (enabled: boolean) => {
     if (fastControl.kind === 'variant') {
@@ -301,6 +317,17 @@ export function ModelOptionsContent({
             {copy.effort}
           </DropdownMenuLabel>
           <DropdownMenuRadioGroup onValueChange={value => onSetOptions({ effort: value })} value={checkedEffort}>
+            {autoEffort ? (
+              <DropdownMenuRadioItem
+                className={dropdownMenuRow}
+                data-slot="effort-auto"
+                onSelect={event => event.preventDefault()}
+                title={copy.autoHint}
+                value={AUTO_EFFORT}
+              >
+                {autoPicked ? copy.autoPicked(copy[autoPicked]) : copy.auto}
+              </DropdownMenuRadioItem>
+            ) : null}
             {effortChoices.map(value => (
               <DropdownMenuRadioItem
                 className={dropdownMenuRow}
@@ -308,7 +335,9 @@ export function ModelOptionsContent({
                 onSelect={event => event.preventDefault()}
                 value={value}
               >
-                {clamp?.effort === value ? `${copy[value]} (${copy.sendsOnRoute(copy[clamp.wire])})` : copy[value]}
+                {!autoOn && clamp?.effort === value
+                  ? `${copy[value]} (${copy.sendsOnRoute(copy[clamp.wire])})`
+                  : copy[value]}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>

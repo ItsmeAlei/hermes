@@ -32,6 +32,9 @@ export interface ChatBarState {
     /** False when the catalog says the active model has no reasoning control;
      *  undefined while unknown (loading) so the pill stays put. */
     supportsReasoning?: boolean
+    /** The catalog row's slug when the session reports its provider by another name
+     *  (`custom:<key>`): presets written from the catalog are keyed by it. */
+    catalogProviderSlug?: string
     supportsFast?: boolean
     supportsUltrafast?: boolean
     /** This account's budget for a `…-900k` large-context pick (`capabilities.context_window`). */

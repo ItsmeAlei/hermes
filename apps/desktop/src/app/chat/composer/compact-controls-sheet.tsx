@@ -11,6 +11,7 @@ import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useI18n } from '@/i18n'
+import { AUTO_EFFORT } from '@/lib/auto-effort'
 import { pathLeaf } from '@/lib/display-path'
 import { hostHas } from '@/lib/host-capabilities'
 import { Shield, ShieldOff, SlidersHorizontal } from '@/lib/icons'
@@ -19,7 +20,9 @@ import { reasoningEffortLabel } from '@/lib/reasoning-effort'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import { $approvalModes, type ApprovalMode } from '@/store/approval-mode'
+import { isAutoEffortRoute } from '@/store/auto-effort'
 import { repoStatusForCwd } from '@/store/coding-status'
+import { $modelPresets } from '@/store/model-presets'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $projectTree, $worktreeDialog, projectNameForCwd } from '@/store/projects'
 import { $currentCwd, $currentModelSource, $defaultReasoningEffort, setModelPickerOpen } from '@/store/session'
@@ -216,19 +219,29 @@ function resolveModelSummaryLabel({
 }
 
 function resolveEffortSummaryLabel({
+  autoOn,
   defaultEffort,
   model,
   reasoningEffort,
   reasoningEffortWire,
   reasoningPending
 }: {
+  autoOn: boolean
   defaultEffort: string
   model: ChatBarState['model']
   reasoningEffort: string
   reasoningEffortWire: string
   reasoningPending: boolean
 }): string | null {
-  if (!model.reasoningMenuContent || model.supportsReasoning === false || reasoningPending) {
+  if (!model.reasoningMenuContent || model.supportsReasoning === false) {
+    return null
+  }
+
+  if (autoOn) {
+    return reasoningEffortLabel(AUTO_EFFORT)
+  }
+
+  if (reasoningPending) {
     return null
   }
 
@@ -253,6 +266,7 @@ function useCompactControlsSummary({
   const reasoningEffortWire = useStore(view.$reasoningEffortWire)
   const reasoningPending = useStore(view.$reasoningEffortPending)
   const defaultEffort = useStore($defaultReasoningEffort)
+  const modelPresets = useStore($modelPresets)
   const modelSource = useStore($currentModelSource)
   const runtimeId = useStore(view.$runtimeId)
   const viewCwd = useStore(view.$cwd)
@@ -284,6 +298,12 @@ function useCompactControlsSummary({
     approvalLabel: approvalLabels[approvalMode],
     approvalMode,
     effortLabel: resolveEffortSummaryLabel({
+      autoOn: isAutoEffortRoute(
+        modelPresets,
+        model.provider,
+        model.model,
+        model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : []
+      ),
       defaultEffort,
       model,
       reasoningEffort,

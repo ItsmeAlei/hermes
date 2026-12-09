@@ -13,8 +13,9 @@ import {
 } from '@/app/session/hooks/model-pick-ledger'
 import type { HermesGateway } from '@/hermes'
 import { useI18n } from '@/i18n'
-import { modelOptionsQueryKey, requestModelOptions } from '@/lib/model-options'
+import { findCatalogProvider, modelOptionsQueryKey, requestModelOptions } from '@/lib/model-options'
 import { currentPickerSelection } from '@/lib/model-status-label'
+import { $autoEffortPicks, isAutoEffortRoute } from '@/store/auto-effort'
 import { $daybreakByProfile, daybreakKey, setDaybreak, syncDaybreak } from '@/store/daybreak'
 import {
   $modelPresets,
@@ -86,6 +87,7 @@ export function useModelMenuController({
   const currentReasoningEffortWire = useStore(view.$reasoningEffortWire)
   const currentReasoningEffortPending = useStore(view.$reasoningEffortPending)
   const modelPresets = useStore($modelPresets)
+  const autoEffortPicks = useStore($autoEffortPicks)
   const defaultEffort = useStore($defaultReasoningEffort) || DEFAULT_REASONING_EFFORT
   const touchesPrimary = view.kind === 'primary'
 
@@ -104,6 +106,11 @@ export function useModelMenuController({
     { model: currentModel, provider: currentProvider },
     modelOptions.data
   )
+
+  // A session can report an alias of its catalog row (`custom:<key>`); a preset
+  // written from the catalog row is keyed by the row's slug.
+  const catalogSlug = findCatalogProvider(modelOptions.data?.providers ?? [], optionsProvider)?.slug
+  const providerAliases = catalogSlug && catalogSlug !== optionsProvider ? [catalogSlug] : []
 
   const hostScope = `${ownerConnectionId ?? ''}::${profile}`
   const latestHostScope = useRef(hostScope)
@@ -263,6 +270,13 @@ export function useModelMenuController({
       }
 
       patchPreset(preset, row, t.shell.modelOptions.updateFailed, { pickEpoch, surfaceRoute })
+    },
+
+    // Auto is chosen per send (store/auto-effort.ts); the menu shows it on, plus
+    // the level this surface's latest message ran at once one has been picked.
+    autoEffort: {
+      on: isAutoEffortRoute(modelPresets, optionsProvider, optionsModel, providerAliases),
+      picked: activeSessionId ? autoEffortPicks[activeSessionId] : undefined
     },
 
     beginSelect: () => ++nextSelectCallId,

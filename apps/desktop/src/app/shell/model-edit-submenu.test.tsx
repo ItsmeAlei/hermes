@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
 
-import { type DaybreakControl, type FastControl, ModelEditSubmenu } from './model-edit-submenu'
+import { type AutoEffortControl, type DaybreakControl, type FastControl, ModelEditSubmenu } from './model-edit-submenu'
 
 // Radix calls these on open; jsdom doesn't implement them.
 beforeAll(() => {
@@ -24,6 +24,8 @@ afterEach(() => {
 
 // Render the submenu inside an open menu/sub so its content (switches) mounts.
 function renderSubmenu(opts: {
+  autoEffort?: AutoEffortControl
+  canDisableReasoning?: boolean
   daybreak?: DaybreakControl
   defaultEffort?: string
   effort?: string
@@ -43,6 +45,8 @@ function renderSubmenu(opts: {
         <DropdownMenuSub open>
           <DropdownMenuSubTrigger>edit</DropdownMenuSubTrigger>
           <ModelEditSubmenu
+            autoEffort={opts.autoEffort}
+            canDisableReasoning={opts.canDisableReasoning}
             daybreak={opts.daybreak}
             defaultEffort={opts.defaultEffort ?? 'medium'}
             effort={opts.effort ?? 'medium'}
@@ -221,5 +225,115 @@ describe('the effort radio', () => {
     })
     const checked = screen.getAllByRole('menuitemradio').filter(row => row.getAttribute('aria-checked') === 'true')
     expect(checked.map(row => row.textContent)).toEqual(['Low'])
+  })
+})
+
+// Auto sits above Minimal on a live chat's menu. The submenu stays pure: picking
+// Auto only reports `effort: 'auto'`; the controller decides what it means.
+describe('the Auto effort row', () => {
+  const rows = () => screen.getAllByRole('menuitemradio')
+  const checkedLabels = () =>
+    rows()
+      .filter(row => row.getAttribute('aria-checked') === 'true')
+      .map(row => row.textContent)
+
+  it('is offered first, above Minimal, on a surface that can run it', () => {
+    renderSubmenu({ autoEffort: { on: false }, fastControl: { kind: 'none' }, onSetOptions: vi.fn(), reasoning: true })
+
+    expect(rows().map(row => row.textContent)).toEqual([
+      'Auto',
+      'Minimal',
+      'Low',
+      'Medium',
+      'High',
+      'Extra High',
+      'Max',
+      'Ultra'
+    ])
+    expect(rows()[0].getAttribute('title')).toBe('Picks the effort for each message from how hard it looks')
+  })
+
+  it('stays above the declared levels of a model that declares some', () => {
+    renderSubmenu({
+      autoEffort: { on: false },
+      effortLevels: ['low', 'high'],
+      fastControl: { kind: 'none' },
+      onSetOptions: vi.fn(),
+      reasoning: true
+    })
+
+    expect(rows().map(row => row.textContent)).toEqual(['Auto', 'Low', 'High'])
+  })
+
+  it('is absent where the surface holds a fixed level (a task override)', () => {
+    renderSubmenu({ fastControl: { kind: 'none' }, onSetOptions: vi.fn(), reasoning: true })
+
+    expect(rows().map(row => row.textContent)).not.toContain('Auto')
+  })
+
+  it('reports Auto when picked', () => {
+    const onSetOptions = vi.fn()
+    renderSubmenu({ autoEffort: { on: false }, fastControl: { kind: 'none' }, onSetOptions, reasoning: true })
+
+    fireEvent.click(rows()[0])
+
+    expect(onSetOptions).toHaveBeenCalledWith({ effort: 'auto' })
+  })
+
+  it('reports a level when one is picked over Auto', () => {
+    const onSetOptions = vi.fn()
+    renderSubmenu({ autoEffort: { on: true }, fastControl: { kind: 'none' }, onSetOptions, reasoning: true })
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }))
+
+    expect(onSetOptions).toHaveBeenCalledWith({ effort: 'low' })
+  })
+
+  it('is the only checked row while on, and names the level it picked', () => {
+    renderSubmenu({
+      autoEffort: { on: true, picked: 'high' },
+      effort: 'high',
+      fastControl: { kind: 'none' },
+      onSetOptions: vi.fn(),
+      reasoning: true
+    })
+
+    expect(checkedLabels()).toEqual(['Auto (High)'])
+  })
+
+  it('reads plain Auto before its first message', () => {
+    renderSubmenu({ autoEffort: { on: true }, fastControl: { kind: 'none' }, onSetOptions: vi.fn(), reasoning: true })
+
+    expect(checkedLabels()).toEqual(['Auto'])
+  })
+
+  it('hides a clamp note on the level rows while Auto is on', () => {
+    renderSubmenu({
+      autoEffort: { on: true },
+      effort: 'ultra',
+      effortWire: 'max',
+      fastControl: { kind: 'none' },
+      onSetOptions: vi.fn(),
+      reasoning: true
+    })
+
+    expect(rows().map(row => row.textContent)).toContain('Ultra')
+  })
+
+  it('shows Thinking on while Auto is on, and turning it off reports none', () => {
+    const onSetOptions = vi.fn()
+    renderSubmenu({
+      autoEffort: { on: true },
+      effort: 'none',
+      fastControl: { kind: 'none' },
+      onSetOptions,
+      reasoning: true
+    })
+
+    const thinking = screen.getByRole('switch')
+
+    expect(thinking.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(thinking)
+    expect(onSetOptions).toHaveBeenCalledWith({ effort: 'none' })
   })
 })

@@ -5,6 +5,7 @@ import { normalize } from '@/lib/text'
 /** Compact labels for chrome where space is tight (pill, picker rows). Menus
  *  and settings use the translated `shell.modelOptions` strings instead. */
 const SHORT_LABELS: Record<string, string> = {
+  auto: 'Auto',
   none: 'Off',
   minimal: 'Min',
   low: 'Low',

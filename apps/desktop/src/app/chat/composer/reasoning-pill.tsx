@@ -10,9 +10,12 @@ import { GlyphSpinner } from '@/components/ui/glyph-spinner'
 import { releaseTypingFocus } from '@/components/ui/keyboard-first'
 import { HOVERABLE_TIP_DELAY_MS, Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { AUTO_EFFORT } from '@/lib/auto-effort'
 import { ChevronDown } from '@/lib/icons'
 import { reasoningEffortClamp, reasoningEffortLabel } from '@/lib/reasoning-effort'
 import { cn } from '@/lib/utils'
+import { $autoEffortPicks, isAutoEffortRoute } from '@/store/auto-effort'
+import { $modelPresets } from '@/store/model-presets'
 import { $defaultReasoningEffort } from '@/store/session'
 
 import type { ChatBarState } from './types'
@@ -38,6 +41,9 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
   const reasoningEffortWire = useStore(view.$reasoningEffortWire)
   const pending = useStore(view.$reasoningEffortPending)
   const defaultEffort = useStore($defaultReasoningEffort)
+  const runtimeId = useStore(view.$runtimeId)
+  const modelPresets = useStore($modelPresets)
+  const autoPicks = useStore($autoEffortPicks)
   const [open, setOpen] = useState(false)
 
   if (!model.reasoningMenuContent || model.supportsReasoning === false) {
@@ -49,15 +55,24 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
   // spells out the CLI's wording in the tooltip, so Ultra is never shown as a
   // distinct wire level the route does not have (#61634).
   const clamp = reasoningEffortClamp(effort, reasoningEffortWire)
-  const label = reasoningEffortLabel(effort, reasoningEffortWire)
+
+  // Auto shows as Auto; the level it picked for the latest message is in the tooltip.
+  const aliases =
+    model.catalogProviderSlug && model.catalogProviderSlug !== model.provider ? [model.catalogProviderSlug] : []
+  const autoOn = isAutoEffortRoute(modelPresets, model.provider, model.model, aliases)
+  const autoPicked = autoOn && runtimeId ? autoPicks[runtimeId] : undefined
+  const label = autoOn ? reasoningEffortLabel(AUTO_EFFORT) : reasoningEffortLabel(effort, reasoningEffortWire)
 
   // Until the session reports its own effort, the profile default is a guess
   // about to be replaced (#79807). Show the model pill's quiet loader instead.
-  const title = pending
-    ? copy.effort
-    : clamp
-      ? `${copy.effort}: ${copy[clamp.effort]} (${copy.sendsOnRoute(copy[clamp.wire])})`
-      : `${copy.effort}: ${label}`
+  // Auto needs no session report to be shown: it is this window's pick.
+  const title = autoOn
+    ? `${copy.effort}: ${autoPicked ? copy.autoPicked(copy[autoPicked]) : copy.auto}`
+    : pending
+      ? copy.effort
+      : clamp
+        ? `${copy.effort}: ${copy[clamp.effort]} (${copy.sendsOnRoute(copy[clamp.wire])})`
+        : `${copy.effort}: ${label}`
 
   // Closing the menu ends its claim on the keyboard: Radix restores focus to
   // this pill (a toolbar button), so without the release the Enter that
@@ -82,7 +97,7 @@ export function ReasoningPill({ disabled, model }: { disabled: boolean; model: C
             type="button"
             variant="ghost"
           >
-            {pending ? <GlyphSpinner className="opacity-50" spinner="braille" /> : <span>{label}</span>}
+            {pending && !autoOn ? <GlyphSpinner className="opacity-50" spinner="braille" /> : <span>{label}</span>}
             <ChevronDown className="portal-composer-pill-caret size-2.5 shrink-0 opacity-50" />
           </Button>
         </DropdownMenuTrigger>
