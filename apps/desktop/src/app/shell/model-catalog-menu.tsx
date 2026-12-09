@@ -191,6 +191,9 @@ export interface ModelMenuController {
   /** A live chat's Auto effort for its CURRENT model: present only on surfaces that
    *  send messages (Auto picks a level per send); a fixed-level picker leaves it out. */
   autoEffort?: AutoEffortControl
+  /** Auto model (store/auto-model.ts): present only on surfaces that send messages.
+   *  The menu paints it as the first row, above Favorites. */
+  autoModel?: AutoModelControl
   /** OpenAI Daybreak, one profile-wide switch. Absent on surfaces that can't write it; shown only on
    *  rows whose `capabilities.daybreak` says this account's catalog lists the model. */
   daybreak?: DaybreakControl
@@ -215,6 +218,51 @@ export interface ModelMenuController {
     patch: { effort?: string; fast?: boolean; serviceTier?: string },
     row: { isActive: boolean; model: string; provider: string }
   ) => void
+}
+
+/** Auto model on a chat surface: `on` while Auto picks the model per message,
+ *  `picked` = what it chose for this chat's latest message, when known. */
+export interface AutoModelControl {
+  on: boolean
+  picked?: { kind: string; model: string; provider: string }
+  set: (on: boolean) => void
+}
+
+const AUTO_KIND_LABEL: Record<string, string> = {
+  chat: 'Quick chat',
+  coding: 'Coding',
+  'long-context': 'Long context',
+  reasoning: 'Reasoning'
+}
+
+/** The "Auto" row at the very top of the catalog: picks the best of the
+ *  person's models for each message. A manual model pick turns it off. */
+function AutoModelRow({ control }: { control: AutoModelControl }): ReactElement {
+  const hint = control.on
+    ? control.picked
+      ? `${AUTO_KIND_LABEL[control.picked.kind] ?? control.picked.kind} · ${displayModelName(control.picked.model)}`
+      : 'Picks per message'
+    : 'Best model for each message'
+
+  return (
+    <DropdownMenuGroup className="py-0.5">
+      <DropdownMenuItem
+        aria-checked={control.on}
+        className={cn(dropdownMenuRow, 'min-w-0')}
+        data-auto-model-row="true"
+        onSelect={event => {
+          event.preventDefault()
+          control.set(!control.on)
+        }}
+        role="menuitemcheckbox"
+      >
+        <Codicon name="sparkle" size="0.75rem" />
+        <span className={cn('shrink-0', control.on && 'font-medium')}>Auto</span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">{hint}</span>
+        {control.on ? <Codicon name="check" size="0.75rem" /> : null}
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  )
 }
 
 interface ModelCatalogMenuProps {
@@ -809,6 +857,9 @@ export function ModelCatalogMenu({
         </DropdownMenuItem>
       ) : hasList ? (
         <div className="max-h-[max(150px,30dvh)] overflow-y-auto py-0.5" data-slot="model-catalog-menu" ref={listRef}>
+          {/* Auto model sits above everything, Favorites included. Hidden while
+              searching: a query is a request for a specific model. */}
+          {controller.autoModel && !q ? <AutoModelRow control={controller.autoModel} /> : null}
           {/* Favorites first — the shortcut the star exists for. The section
               paints nothing with no favorites, and nothing while searching,
               where every match is listed in its provider's place instead. */}

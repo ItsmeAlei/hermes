@@ -14,6 +14,7 @@ import {
   requestModelOptions
 } from '@/lib/model-options'
 import { isTimeoutError } from '@/lib/with-timeout'
+import { leaveAutoModel } from '@/store/auto-model'
 import { noteQueuedLaunchPick } from '@/store/composer-queued-pick'
 import { notify, notifyError } from '@/store/notifications'
 import { $activeGatewayProfile } from '@/store/profile'
@@ -441,6 +442,10 @@ export function useModelControls({
   // busy primary turn.
   const selectModel = useCallback(
     async (selection: ModelSelection): Promise<boolean> => {
+      // A model picked by hand ends Auto model (store/auto-model.ts); Auto's own
+      // per-send switches do not come through here.
+      leaveAutoModel()
+
       const primaryRuntimeId = $activeSessionId.get()
       const liveSessionId = 'sessionId' in selection ? (selection.sessionId ?? null) : primaryRuntimeId
       const touchesPrimary = !liveSessionId || liveSessionId === primaryRuntimeId

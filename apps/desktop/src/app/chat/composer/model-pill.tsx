@@ -18,6 +18,7 @@ import type { FallbackRoute } from '@/lib/fallback-route'
 import { ChevronDown } from '@/lib/icons'
 import { formatModelPillLabel, providerDisplayName } from '@/lib/model-status-label'
 import { cn } from '@/lib/utils'
+import { $autoModelEnabled } from '@/store/auto-model'
 import { $gatewayRetrying } from '@/store/gateway-retrying'
 import { $currentModelSource, $gatewayState, setModelPickerOpen } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
@@ -309,6 +310,9 @@ function ModelPillLabel({
   runtimeId: null | string
   serviceTier: string
 }) {
+  // Auto model is on: the name is Auto's pick for the latest message, marked as such.
+  const autoModel = useStore($autoModelEnabled)
+
   if (compact) {
     return <ChevronDown className="portal-composer-pill-caret size-3.5 shrink-0 opacity-70" />
   }
@@ -318,6 +322,11 @@ function ModelPillLabel({
 
   return (
     <>
+      {autoModel ? (
+        <span className="shrink-0 font-medium text-(--ui-accent)" data-testid="model-pill-auto">
+          Auto ·
+        </span>
+      ) : null}
       {currentModel.trim() ? (
         <span
           className={cn('portal-composer-model-name truncate', health && HEALTH_TEXT[health])}

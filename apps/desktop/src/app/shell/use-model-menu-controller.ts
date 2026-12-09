@@ -16,6 +16,7 @@ import { useI18n } from '@/i18n'
 import { findCatalogProvider, modelOptionsQueryKey, requestModelOptions } from '@/lib/model-options'
 import { currentPickerSelection } from '@/lib/model-status-label'
 import { $autoEffortPicks, isAutoEffortRoute } from '@/store/auto-effort'
+import { $autoModelEnabled, $autoModelPicks, setAutoModelEnabled } from '@/store/auto-model'
 import { $daybreakByProfile, daybreakKey, setDaybreak, syncDaybreak } from '@/store/daybreak'
 import {
   $modelPresets,
@@ -88,6 +89,8 @@ export function useModelMenuController({
   const currentReasoningEffortPending = useStore(view.$reasoningEffortPending)
   const modelPresets = useStore($modelPresets)
   const autoEffortPicks = useStore($autoEffortPicks)
+  const autoModelOn = useStore($autoModelEnabled)
+  const autoModelPicks = useStore($autoModelPicks)
   const defaultEffort = useStore($defaultReasoningEffort) || DEFAULT_REASONING_EFFORT
   const touchesPrimary = view.kind === 'primary'
 
@@ -277,6 +280,14 @@ export function useModelMenuController({
     autoEffort: {
       on: isAutoEffortRoute(modelPresets, optionsProvider, optionsModel, providerAliases),
       picked: activeSessionId ? autoEffortPicks[activeSessionId] : undefined
+    },
+
+    // Auto model is chosen per send (store/auto-model.ts). A row pick goes through
+    // onSelectModel, which turns it off.
+    autoModel: {
+      on: autoModelOn,
+      picked: activeSessionId && autoModelOn ? autoModelPicks[activeSessionId] : undefined,
+      set: setAutoModelEnabled
     },
 
     beginSelect: () => ++nextSelectCallId,

@@ -13,6 +13,7 @@ import type { ChatMessage } from '@/lib/chat-messages'
 import { findCatalogProvider, modelOptionsQueryKey } from '@/lib/model-options'
 import { queryClient } from '@/lib/query-client'
 
+import { applyAutoModelForTurn } from './auto-model'
 import { $activeConnectionId } from './connections'
 import { $modelPresets, type ModelPreset, modelPresetKey, setModelPreset } from './model-presets'
 import { $activeGatewayProfile } from './profile'
@@ -160,6 +161,10 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
   if (!sessionId) {
     return null
   }
+
+  // Auto model goes first: the level below is judged for (and clamped to) the
+  // model this turn will actually run on.
+  await applyAutoModelForTurn(turn)
 
   const { messages, model, provider } = sessionRoute(sessionId)
   const catalogRow = provider && model ? sessionCatalogProvider(sessionId, provider) : undefined
