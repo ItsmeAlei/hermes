@@ -338,7 +338,8 @@ def _checkout_version() -> str | None:
     from hermes_cli.update_cmd import _m
     from hermes_cli.version_info import _git_version_info
     info = _git_version_info(Path(_m().PROJECT_ROOT), include_untracked=True)
-    return info.derived_version if info.commit else None
+    # The label every surface shows (status bar, About, banner), not the sha identity.
+    return info.display_version if info.commit else None
 
 
 def _update_complete_message(pre_version: str | None) -> str:

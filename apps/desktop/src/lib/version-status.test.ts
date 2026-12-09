@@ -13,10 +13,10 @@ const backend = (over: Partial<Parameters<typeof resolveVersionStatus>[0]> = {})
   resolveVersionStatus({ applying: false, copy, remote: true, restarting: false, target: 'backend', ...over })
 
 describe('resolveVersionStatus', () => {
-  it('labels a current local client with its distance, keeping the commit for the tooltip', () => {
+  it('labels a current local client with its distance folded into the patch, keeping the commit for the tooltip', () => {
     const status = client({ sha: 'abc1234', version: '0.4.2+1913.gabc1234' })
 
-    expect(status.label).toBe('v0.4.2+1913')
+    expect(status.label).toBe('v0.4.1915')
     expect(status.tooltip).toContain('abc1234')
     expect(status.hasUpdate).toBe(false)
     expect(status.unknown).toBe(false)

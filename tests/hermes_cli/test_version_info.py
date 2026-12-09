@@ -32,21 +32,29 @@ def test_derived_version_shows_plus_question_for_dirty_unknown_distance():
     assert _derived_version("0.19.0", 0, dirty=True) == "0.19.0"
 
 
-def test_display_version_names_the_distance_without_the_commit():
-    """Labels say how far past the release an install is; the commit is shown
-    beside them where there is room (`hermes --version` keeps `.g<sha>`)."""
+def test_display_version_folds_the_distance_into_the_patch():
+    """Every change past a release adds one to the patch; the commit is shown
+    beside the label where there is room (`hermes --version` keeps `.g<sha>`)."""
     ahead = VersionInfo("0.21.5", "0.21.5+1913.gf83a9e9", 1913, "f83a9e9" + "0" * 33, "main", "git")
-    assert ahead.display_version == "0.21.5+1913"
-    # Held on its release, with no live distance to read: +0 says exactly that.
-    assert VersionInfo("0.21.5", "0.21.5", 0, None, None, "git").display_version == "0.21.5+0"
+    assert ahead.display_version == "0.21.1918"
+    # Held on its release, with no live distance to read: reads exactly as tagged.
+    assert VersionInfo("0.21.5", "0.21.5", 0, None, None, "git").display_version == "0.21.5"
 
 
-def test_display_version_is_a_release_plus_number_never_a_sha():
-    """A label names the release and how far past it — never 40 hex characters."""
+def test_display_version_is_a_release_never_a_sha():
+    """A label names the version a build is — never 40 hex characters."""
     on_tag = VersionInfo("1.0.0", "1.0.0+0.g386e9b8", 0, "386e9b8" + "0" * 33, "main", "git")
     ahead_one = VersionInfo("1.0.1", "1.0.1+1.g8421f31", 1, "8421f31" + "0" * 33, "main", "git")
-    assert on_tag.display_version == "1.0.0+0"
-    assert ahead_one.display_version == "1.0.1+1"
+    ahead_22 = VersionInfo("1.0.1", "1.0.1+22.g8421f31.dirty", 22, "8421f31" + "0" * 33, "main", "git", True)
+    assert on_tag.display_version == "1.0.0"
+    assert ahead_one.display_version == "1.0.2"
+    assert ahead_22.display_version == "1.0.23"
+
+
+def test_display_version_from_a_folded_stamp_is_not_folded_twice():
+    """A source stamp already carries the folded label; reading it back keeps it."""
+    stamped = VersionInfo("1.0.0", "1.0.24", 24, "be3f128" + "0" * 33, "claude/badge-version", "git")
+    assert stamped.display_version == "1.0.24"
 
 
 def test_display_version_reduces_a_tagless_checkout_to_a_plus_zero():

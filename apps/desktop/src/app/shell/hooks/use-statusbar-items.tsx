@@ -43,7 +43,7 @@ import { rollbackSentence } from '@/lib/update-copy'
 import { formatPercentUsed, formatResetsIn } from '@/lib/usage-percent'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
-import { badgeVersion } from '@/lib/version-label'
+import { shortVersion } from '@/lib/version-label'
 import { resolveVersionStatus } from '@/lib/version-status'
 import { requestGatewayForActiveRoute } from '@/store/active-route-request'
 import type { ApprovalModeRequester } from '@/store/approval-mode'
@@ -555,7 +555,7 @@ export function useStatusbarItems({
       updateAvailable: updateStatus?.updateAvailable,
       // This machine's live install first: `hermes update` moves it without
       // rebuilding the app, while the baked stamp behind appVersion never does.
-      version: clientBadgeSource ? badgeVersion(clientBadgeSource) : null
+      version: clientBadgeSource ? shortVersion(clientBadgeSource) : null
     })
 
     // A Webapp served by Hermes Cloud: Cloud updates it, so there is no version/update pill to open.

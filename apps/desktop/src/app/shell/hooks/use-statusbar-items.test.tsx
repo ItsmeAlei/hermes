@@ -619,7 +619,7 @@ describe('backend statusbar pill when /api/status reports an unknown version', (
     )
 
     expect(item?.hidden).toBe(false)
-    expect(item?.label).toBe('backend v0.23.6+10 · waiting · 1')
+    expect(item?.label).toBe('backend v0.23.16 · waiting · 1')
   })
 
   it('falls back to desktopVersion.backendVersion when update check has no version', () => {
@@ -640,7 +640,7 @@ describe('backend statusbar pill when /api/status reports an unknown version', (
     )
 
     expect(item?.hidden).toBe(false)
-    expect(item?.label).toBe('backend vgit.f035e45 · waiting · 1')
+    expect(item?.label).toBe('backend v+0 · waiting · 1')
   })
 
   it('keeps the waiting pill visible without a version string when every version source is unknown', () => {
@@ -732,6 +732,6 @@ describe('backend statusbar pill when /api/status reports an unknown version', (
     )
 
     expect(afterRefresh?.hidden).toBe(false)
-    expect(afterRefresh?.label).toBe('backend v0.24.0+2 · waiting · 1')
+    expect(afterRefresh?.label).toBe('backend v0.24.2 · waiting · 1')
   })
 })

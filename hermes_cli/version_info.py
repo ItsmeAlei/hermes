@@ -25,17 +25,23 @@ from hermes_cli._startup_fast import project_root_str
 
 
 def _short_label(derived_version: str) -> str:
-    """``<release>+<n>`` — the commit never appears in a label.
+    """The one version label: the release with the commits since it folded into the patch.
 
-    Labels say which release and how far past it, nothing more: a sha is build
-    metadata the expanded version details print in full, and ``+0`` still moves
-    on a build that holds its own release. Mirrors ``shortVersion`` in
-    ``apps/desktop/src/lib/version-label.ts``.
+    ``1.0.1+3.g8421f`` -> ``1.0.4``. Every change past a release tag adds one,
+    so the label moves on every update; a build on its own tag (``+0``) reads
+    exactly as tagged. The sha is build metadata the expanded version details
+    print in full. Mirrors ``shortVersion`` in
+    ``apps/desktop/src/lib/version-label.ts``: every surface names a build the
+    same way.
     """
     if re.fullmatch(r"git\.[0-9a-f]+(?:\.dirty)?", derived_version, flags=re.IGNORECASE):
         # A tagless checkout has no release to be past.
         return "+0"
-    # Drop the sha, keep the distance: `1.0.1+3.g8421f` -> `1.0.1+3`.
+    folded = re.fullmatch(r"(?i)(\d+)\.(\d+)\.(\d+)\+(\d+)(?:\.g[0-9a-f]+)?(?:\.dirty)?", derived_version)
+    if folded:
+        major, minor, patch, distance = folded.groups()
+        return f"{major}.{minor}.{int(patch) + int(distance)}"
+    # Anything else (a channel suffix, an unknown shape) only sheds the sha.
     return re.sub(r"(?i)\+(\d+)\.g[0-9a-f]+(?:\.dirty)?$", r"+\1", derived_version)
 
 
@@ -53,10 +59,9 @@ class VersionInfo:
 
     @property
     def display_version(self) -> str:
-        """``<base>+<distance>`` when a release is known, else the derived identity.
+        """The label: ``<base>`` with the distance folded into the patch (``1.0.0`` + 3 -> ``1.0.3``).
 
-        Never the sha: a label names the release and the distance, and a
-        tagless checkout (``git.<sha>``) reduces to ``+0``.
+        Never the sha, and a tagless checkout (``git.<sha>``) reduces to ``+0``.
         """
         if self.base_version == "unknown":
             return _short_label(self.derived_version)

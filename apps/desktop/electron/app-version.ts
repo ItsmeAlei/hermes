@@ -73,15 +73,21 @@ function stampIdentity(stamp: Readonly<InstallStamp>, fallbackBase: string): str
     return ''
   }
 
-  const base = firstRealVersion([stamp.baseVersion, fallbackBase])
+  const stampBase = firstRealVersion([stamp.baseVersion])
+  const base = stampBase || firstRealVersion([fallbackBase])
   const dirty = stamp.dirty ? '.dirty' : ''
 
   if (!base) {
     return `git.${sha}${dirty}`
   }
 
-  // The fallback base is the live backend version, which already carries its own
-  // `+<n>`; appending a second distance would read `1.0.1+0+0`.
+  // The fallback base is the live backend version, which already names its own
+  // distance (`1.0.1+3`, or folded as `1.0.4`); adding the stamp's distance
+  // again would count those commits twice.
+  if (!stampBase) {
+    return base
+  }
+
   if (/\+/.test(base)) {
     return `${base}.g${sha}${dirty}`
   }
