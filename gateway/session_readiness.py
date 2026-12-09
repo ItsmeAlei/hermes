@@ -11,9 +11,9 @@ logger = logging.getLogger(__name__)
 async def readiness(authority, actor, params, *, runtime):
     if 'session:create' not in actor.capabilities or actor.profile_id != authority.profile_id:
         raise AuthorityRefusal('permission_denied')
-    allowed = {'profile', 'provider'} if runtime else {'profile'}
+    allowed = {'profile', 'provider', 'live'} if runtime else {'profile'}
     if (not isinstance(params, dict) or set(params) - allowed
-            or any(not isinstance(value, str) for value in params.values())):
+            or any(not isinstance(value, bool if name == 'live' else str) for name, value in params.items())):
         raise AuthorityRefusal('invalid_params')
     if params.get('profile'):
         from fastapi import HTTPException
@@ -32,7 +32,8 @@ async def readiness(authority, actor, params, *, runtime):
         with _profile_runtime_scope(Path(authority.profile_id)):
             try:
                 if runtime:
-                    return check_runtime_readiness(params.get('provider') or None, strict_profile_scope=True)
+                    return check_runtime_readiness(params.get('provider') or None, strict_profile_scope=True,
+                                                   live=params.get('live') is True)
                 return {'provider_configured': bool(_has_any_provider_configured(strict_profile_scope=True))}
             except Exception as exc:  # a readiness probe reports, never raises
                 logger.debug('readiness probe failed', exc_info=True)

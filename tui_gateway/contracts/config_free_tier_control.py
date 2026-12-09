@@ -131,6 +131,8 @@ method("setup.status", params=ProfileParams, result=SetupStatusResult,
 
 class SetupRuntimeCheckParams(ProfileParams):
     provider: str | None = None
+    #: With ``provider``: also ask that provider itself (an authenticated models-list GET, no tokens).
+    live: bool | None = None
 
 
 class SetupRuntimeCheckResult(Result):
@@ -145,6 +147,9 @@ class SetupRuntimeCheckResult(Result):
     #: ``local_runtime_unavailable``: the selected model is the managed local server and it is down.
     error_code: str | None = None
     free_tier_route: bool | None = None
+    #: Present when ``live`` was asked: whether the provider could be probed directly (False: the
+    #: verdict is the credential check alone, e.g. SDK / external-process routes).
+    live: bool | None = None
     profile: str | None = None
 
 

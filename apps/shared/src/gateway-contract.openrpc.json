@@ -44386,6 +44386,18 @@
             ],
             "default": null,
             "title": "Provider"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Live"
           }
         },
         "title": "SetupRuntimeCheckParams",
@@ -44470,6 +44482,18 @@
             ],
             "default": null,
             "title": "Free Tier Route"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Live"
           },
           "profile": {
             "anyOf": [

@@ -642,6 +642,7 @@ export interface SetupStatusResult {
 export interface SetupRuntimeCheckParams {
   profile?: string | null
   provider?: string | null
+  live?: boolean | null
 }
 /** ``ok=False`` + ``error`` when the resolved model can't be served; ``free_tier_route`` says the selected route is the welcome host. */
 export interface SetupRuntimeCheckResult {
@@ -652,6 +653,7 @@ export interface SetupRuntimeCheckResult {
   error?: string | null
   error_code?: string | null
   free_tier_route?: boolean | null
+  live?: boolean | null
   profile?: string | null
 }
 export interface DiagnosticsShareNousParams {
