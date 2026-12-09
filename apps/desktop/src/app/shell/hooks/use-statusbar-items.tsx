@@ -85,6 +85,7 @@ import {
   $updateStatus,
   backendStatusScopeKey,
   openUpdateOverlayFor,
+  requestActiveUpdate,
   versionScopeKey
 } from '@/store/updates'
 import type { FreeTierStatus, StatusResponse, UsageStats } from '@/types/hermes'
@@ -566,6 +567,30 @@ export function useStatusbarItems({
     rollbackBody
   ])
 
+  // One click to the same flow as the palette's and menu's "Update Hermes": installs when
+  // something is waiting, otherwise opens the updates overlay so its check can answer.
+  const updateNowItem = useMemo<StatusbarItem>(() => {
+    const applying = updateApply.applying || backendUpdateApply.applying
+
+    return {
+      disabled: applying,
+      hidden: cloudOwnsUpdates.client,
+      icon: applying ? <Loader2 className="size-3 animate-spin" /> : <Codicon name="cloud-download" size="0.75rem" />,
+      id: 'update-now',
+      label: t.common.update,
+      onSelect: () => requestActiveUpdate(),
+      title: t.commandCenter.updateHermes,
+      toggleLabel: t.commandCenter.updateHermes,
+      variant: 'action'
+    }
+  }, [
+    backendUpdateApply.applying,
+    cloudOwnsUpdates.client,
+    t.commandCenter.updateHermes,
+    t.common.update,
+    updateApply.applying
+  ])
+
   const backendVersionItem = useMemo<StatusbarItem | null>(
     () =>
       buildBackendVersionItem({
@@ -853,6 +878,7 @@ export function useStatusbarItems({
         variant: 'action'
       },
       clientVersionItem,
+      updateNowItem,
       ...(backendVersionItem ? [backendVersionItem] : [])
     ],
     [
@@ -879,7 +905,8 @@ export function useStatusbarItems({
       t.modelPicker,
       terminalShowing,
       tokensPerSecond,
-      turnStartedAt
+      turnStartedAt,
+      updateNowItem
     ]
   )
 
