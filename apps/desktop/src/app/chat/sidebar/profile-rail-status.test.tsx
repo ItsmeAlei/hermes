@@ -51,6 +51,10 @@ vi.mock('@/i18n', () => ({
         switchConnectionFailed: (name: string) => `Could not connect to ${name}`,
         switchToProfile: (name: string) => `Switch to ${name}`,
         title: 'Profiles'
+      },
+      statusStack: {
+        runningFor: (d: string) => `running ${d}`,
+        timeLeft: (d: string) => `${d} left`
       }
     }
   })
@@ -155,7 +159,7 @@ describe('ProfileRail per-profile status (#91710)', () => {
     const { $sessions } = await import('@/store/session')
     const { $sessionStates } = await import('@/store/session-states')
     $sessions.set([{ id: 's1', profile: 'default' } as never])
-    $sessionStates.set({ s1: { busy: true, messages: [] } as never })
+    $sessionStates.set({ s1: { busy: true, messages: [], model: 'm', turnStartedAt: Date.now() } as never })
 
     render(<ProfileRail />)
 
@@ -163,11 +167,15 @@ describe('ProfileRail per-profile status (#91710)', () => {
 
     expect(homePill.getAttribute('data-working')).toBe('true')
     expect(homePill.className).toContain('text-(--ui-green)')
+    // The projected turn ETA sits beside it (60s prior with no history).
+    expect(screen.getByText(/1m left$/).getAttribute('data-slot')).toBe('home-turn-eta')
 
     act(() => $sessionStates.set({ s1: { busy: false, messages: [] } as never }))
 
     expect(homePill.getAttribute('data-working')).toBeNull()
     expect(homePill.className).not.toContain('text-(--ui-green)')
+    // eslint-disable-next-line no-restricted-globals -- whole-rail assertion: the ETA leaves with the work
+    expect(document.querySelector('[data-slot="home-turn-eta"]')).toBeNull()
 
     $sessions.set([])
     $sessionStates.set({})

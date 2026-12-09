@@ -109,6 +109,7 @@ import { sessionDotClassName } from '../session-status-dot'
 import { ConnectionGlyph } from './connection-glyph'
 import { FleetGatewayMenuGroup } from './fleet-gateway-menu-group'
 import { buildRestGroups, countRestAgents, type FleetAgent, type FleetGroup, fleetRouteKey } from './fleet-rail'
+import { HomeTurnEta } from './home-turn-eta'
 import { useLocalDeviceSwitch } from './local-device-switch'
 import { ProfileLaunchContextMenu, ProfileLaunchMenuSection } from './profile-launch-menu'
 import { ProfileRemoteOverrideDialog } from './profile-remote-override-dialog'
@@ -1165,12 +1166,21 @@ function ProfilePill({
     </Tip>
   )
 
-  return profile ? (
+  const wrapped = profile ? (
     <ProfileLaunchContextMenu connectionId={connectionId ?? null} label={profile} profile={profile}>
       {button}
     </ProfileLaunchContextMenu>
   ) : (
     button
+  )
+
+  return working ? (
+    <>
+      {wrapped}
+      <HomeTurnEta />
+    </>
+  ) : (
+    wrapped
   )
 }
 
