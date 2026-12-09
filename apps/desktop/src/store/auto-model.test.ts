@@ -187,4 +187,16 @@ describe('applyAutoModelForTurn', () => {
 
     expect(pick).toEqual({ kind: 'coding', model: 'big-pro', provider: 'a' })
   })
+
+  it('answers a first confirmation itself, without prompting', async () => {
+    seed()
+    setAutoModelEnabled(true)
+    let asks = 0
+    const request = vi.fn(async <T>(): Promise<T> => (asks++ === 0 ? { confirm_required: true } : {}) as T)
+
+    const pick = await applyAutoModelForTurn({ request, sessionId: 's1', text: 'refactor submit.ts cleanly with tests' })
+
+    expect(pick?.model).toBe('coder-max')
+    expect(request).toHaveBeenCalledTimes(2)
+  })
 })

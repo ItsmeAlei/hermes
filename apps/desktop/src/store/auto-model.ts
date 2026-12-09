@@ -407,12 +407,20 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
       // their large-context / expensive-model prompts.
       autoRequestedModel.set(sessionId, candidate.model)
 
-      const result = await request<{ confirm_required?: boolean } | undefined>('config.set', {
+      const switchParams = {
         session_id: sessionId,
         key: 'model',
         value: `${candidate.model} --provider ${candidate.provider} --session`,
         confirm_expensive_model: true
-      })
+      }
+
+      let result = await request<{ confirm_required?: boolean } | undefined>('config.set', switchParams)
+
+      // The owner protocol hands out a one-time token on the first ask; the same
+      // pre-confirmed request resends it (api/canonical-protocol.ts confirmedModel).
+      if (result?.confirm_required && isCurrentSessionEpoch(sessionId, epoch)) {
+        result = await request<{ confirm_required?: boolean } | undefined>('config.set', switchParams)
+      }
 
       if (!isCurrentSessionEpoch(sessionId, epoch)) {
         return null
