@@ -2,7 +2,8 @@
 import { atom } from 'nanostores'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { BUNDLED_LOCALES, TRANSLATIONS } from '@/i18n'
+import { BUNDLED_LOCALES } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { resetAppLocaleRegistry } from '@/i18n/registry'
 import { setRuntimeI18nLocale } from '@/i18n/runtime'
 import { providePortalPresentation } from '@/store/shell-presentation'

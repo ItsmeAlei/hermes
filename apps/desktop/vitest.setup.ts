@@ -1,7 +1,7 @@
 import { setTimeout as nodeSetTimeout } from 'node:timers'
 
 import { configure } from '@testing-library/react'
-import { afterAll, afterEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, vi } from 'vitest'
 
 import { InertResizeObserver } from './src/test/jsdom'
 import {
@@ -108,6 +108,15 @@ if (!hasCapturedBaselineDomState()) {
 cleanHolder[CLEAN_FOR_NEXT_FILE_SYMBOL] = false
 
 afterEach(() => activeReset.resetDesktopTestState())
+
+// The app loads non-English catalogs on demand (src/i18n/bundled.ts); a test that renders in a
+// language expects that language already loaded, as it is after the first switch in the app. A
+// hook rather than a top-level import, so the catalogs load inside this file's module graph, after
+// its vi.mock()s registered.
+beforeAll(async () => {
+  const { BUNDLED_LOCALES, loadBundledCatalog } = await import('./src/i18n/bundled')
+  await Promise.all(BUNDLED_LOCALES.map(loadBundledCatalog))
+})
 
 // Radix overlays (menus, popovers, dialogs) hand focus back from a
 // `setTimeout(0)` scheduled when their FocusScope unmounts. When a file's last

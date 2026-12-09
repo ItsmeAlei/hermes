@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 
 import { errorCardActions, parseErrorSurface } from './error-surface'
 import { errorCardText } from './error-surface-copy'

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { en } from '@/i18n/en'
 import { normalize } from '@/lib/text'
 import { $interfaceMode, setInterfaceMode } from '@/store/interface-mode'

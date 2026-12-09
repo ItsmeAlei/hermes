@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 
 it('calls the Account & Plan section Plan limits, keeping the billing keys', () => {
   expect(TRANSLATIONS.en.settings.billing.sections.usage).toBe('Plan limits')

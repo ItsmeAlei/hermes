@@ -5,7 +5,8 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { $pluginDecisions, $pluginRecords, dropPlugin, patchPlugin, publishPlugin } from '@/contrib/plugins-store'
-import { I18nProvider, TRANSLATIONS } from '@/i18n'
+import { I18nProvider } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { queryClient } from '@/lib/query-client'
 import {
   clearAgentPluginRestartRequired,

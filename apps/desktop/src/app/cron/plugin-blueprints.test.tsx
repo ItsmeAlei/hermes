@@ -4,7 +4,7 @@ import { atom } from 'nanostores'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AutomationBlueprint, CronJob } from '@/hermes'
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { $shellChoice } from '@/store/shell-variant'
 
 const hermes = vi.hoisted(() => ({

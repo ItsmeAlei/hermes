@@ -2,7 +2,7 @@ import { LOCALE_ENDONYMS, RTL_LOCALES } from '@hermes/shared/i18n'
 
 import { normalize } from '@/lib/text'
 
-import { isBundledLocale } from './catalog'
+import { isBundledLocale } from './bundled'
 import {
   type AppLocaleSource,
   isRegisteredLocale,

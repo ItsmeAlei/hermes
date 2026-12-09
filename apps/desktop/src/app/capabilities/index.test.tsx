@@ -7,7 +7,7 @@ import type * as ReactRouterDom from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type * as HermesApi from '@/hermes'
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { queryClient } from '@/lib/query-client'
 import type * as AgentPlugins from '@/store/agent-plugins'
 import type * as HubActions from '@/store/hub-actions'

@@ -9,9 +9,10 @@ import type { BundledLocale, Translations } from './types'
 import { zh } from './zh'
 import { zhHant } from './zh-hant'
 
-/** The catalogs compiled into the app. Runtime-registered languages (plugin
- *  packs, backend `.desktop.yaml` packs) are NOT here — resolve through
- *  `resolveTranslations()` in `./registry`, which layers them over these. */
+/** Every compiled-in catalog, loaded eagerly — for tests and tooling only. App code must not import
+ *  this module: it would pull all locales back onto the renderer's boot path. The app loads them on
+ *  demand through `./bundled` and resolves strings with `resolveTranslations()` in `./registry`,
+ *  which also layers runtime-registered languages (plugin and backend packs) over these. */
 export const TRANSLATIONS: Record<BundledLocale, Translations> = {
   en,
   zh,
@@ -24,8 +25,4 @@ export const TRANSLATIONS: Record<BundledLocale, Translations> = {
   es
 }
 
-export const BUNDLED_LOCALES = Object.keys(TRANSLATIONS) as readonly BundledLocale[]
-
-export function isBundledLocale(value: unknown): value is BundledLocale {
-  return typeof value === 'string' && Object.hasOwn(TRANSLATIONS, value)
-}
+export { BUNDLED_LOCALES, isBundledLocale } from './bundled'

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CodeEditorApi } from '@/components/chat/code-editor'
 import type * as HermesApi from '@/hermes'
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { queryClient } from '@/lib/query-client'
 import type * as HubActions from '@/store/hub-actions'
 import { $paneHeightOverride, setPaneHeightOverride } from '@/store/panes'

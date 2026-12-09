@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { getHermesConfigRecord, type HermesConfigRecord, retainConfigReadOrigin, saveHermesConfig } from '@/hermes'
 import { usePortalPresentation } from '@/store/shell-presentation'
 
-import { TRANSLATIONS } from './catalog'
+import { en } from './en'
 import {
   DEFAULT_LOCALE,
   isRtlLocale,
@@ -14,7 +14,14 @@ import {
   normalizeLocale,
   resolveInitialLocale
 } from './languages'
-import { $appLocaleVersion, normalizeLocaleId, resolveTranslations, shellWordingFor } from './registry'
+import {
+  $appLocaleVersion,
+  ensureLocaleCatalog,
+  isLocaleCatalogReady,
+  normalizeLocaleId,
+  resolveTranslations,
+  shellWordingFor
+} from './registry'
 import { $requestedLocale, setRuntimeI18nLocale } from './runtime'
 import type { Locale, Translations } from './types'
 
@@ -85,7 +92,7 @@ const I18nContext = createContext<I18nContextValue>({
   locale: DEFAULT_LOCALE,
   saveError: null,
   setLocale: async () => {},
-  t: TRANSLATIONS[DEFAULT_LOCALE]
+  t: en
 })
 
 export interface I18nProviderProps {
@@ -120,13 +127,28 @@ export function I18nProvider({
   // set to from here). A ref, not the atom: another provider's or an earlier
   // scope's ask must never be promoted into this one.
   const requestedRef = useRef<null | string>(null)
+  // The locale on screen. A bundled locale's catalog is a lazy chunk, so a switch keeps the previous
+  // language until it lands (`ensureLocaleCatalog` bumps the registry version, which re-renders
+  // here) rather than flashing English or mixing in English strings beside translated copy.
+  const [shownLocale, setShownLocale] = useState<Locale>(() => (isLocaleCatalogReady(locale) ? locale : DEFAULT_LOCALE))
+
+  if (shownLocale !== locale && isLocaleCatalogReady(locale)) {
+    setShownLocale(locale)
+  }
+
+  useEffect(() => {
+    void ensureLocaleCatalog(locale)
+  }, [locale])
 
   // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     localeRef.current = locale
-    setRuntimeI18nLocale(locale)
-    applyDocumentLocale(locale, isRtlLocale(locale))
-  }, [locale, registryVersion])
+  }, [locale])
+
+  useEffect(() => {
+    setRuntimeI18nLocale(shownLocale)
+    applyDocumentLocale(shownLocale, isRtlLocale(shownLocale))
+  }, [shownLocale, registryVersion])
 
   // A saved `display.language` the app could not render at read time (`pl`
   // before its pack arrived) is parked in $requestedLocale; the moment a
@@ -288,15 +310,15 @@ export function I18nProvider({
       configLoadError,
       isLoadingConfig,
       isSavingLocale,
-      locale,
+      locale: shownLocale,
       saveError,
       setLocale,
-      t: resolveTranslations(locale, shell)
+      t: resolveTranslations(shownLocale, shell)
     }),
     // `registryVersion` is the registry's change token: a pack landing after
     // first paint re-resolves `t` without a locale change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [configLoadError, isLoadingConfig, isSavingLocale, locale, registryVersion, saveError, setLocale, shell]
+    [configLoadError, isLoadingConfig, isSavingLocale, shownLocale, registryVersion, saveError, setLocale, shell]
   )
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>

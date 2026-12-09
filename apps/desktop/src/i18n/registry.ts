@@ -1,6 +1,7 @@
 /**
- * App-locale registry — the runtime half of the desktop catalog. `TRANSLATIONS`
- * is what ships in the binary; this registry layers languages that arrive
+ * App-locale registry — the runtime half of the desktop catalog. `./bundled`
+ * is what ships in the binary (English eagerly, other locales as lazy chunks
+ * fetched by `ensureLocaleCatalog`); this registry layers languages that arrive
  * later: a plugin's `host.i18n.registerAppLocale` / `ctx.i18n.registerAppLocale`
  * (source `plugin:<id>`), and the backend's `.desktop.yaml` language packs
  * delivered over `i18n.catalog` (source `backend`). Every registration is
@@ -30,7 +31,8 @@ import { atom } from 'nanostores'
 
 import { portalPresentation } from '@/store/shell-presentation'
 
-import { isBundledLocale, TRANSLATIONS } from './catalog'
+import { isBundledLocale, loadBundledCatalog, loadedBundledCatalog } from './bundled'
+import { en } from './en'
 import { redesignCatalog } from './redesign'
 import type { Locale, Translations } from './types'
 
@@ -84,8 +86,35 @@ export function normalizeLocaleId(id: string): string {
   return id.trim().toLowerCase().replace(/_/g, '-')
 }
 
+/** The bundled catalog for `id` once its chunk has loaded, else English. */
 function baseCatalog(id: Locale): Translations {
-  return isBundledLocale(id) ? TRANSLATIONS[id] : TRANSLATIONS.en
+  return (isBundledLocale(id) && loadedBundledCatalog(id)?.base) || en
+}
+
+/** Bundled locales whose chunk failed to load; they render on English rather than never. */
+const unavailable = new Set<Locale>()
+
+/** Whether `locale` can render in its own wording now: a registered-only language always can (it
+ *  merges over English), a bundled one once its chunk has loaded or failed. */
+export function isLocaleCatalogReady(locale: Locale): boolean {
+  return !isBundledLocale(locale) || unavailable.has(locale) || loadedBundledCatalog(locale) !== undefined
+}
+
+/** Fetch a bundled locale's chunk, then bump the version so translators re-resolve. A failed fetch
+ *  (a damaged install) settles too, on English, so the UI never waits on it. */
+export async function ensureLocaleCatalog(locale: Locale): Promise<void> {
+  if (isLocaleCatalogReady(locale) || !isBundledLocale(locale)) {
+    return
+  }
+
+  try {
+    await loadBundledCatalog(locale)
+  } catch (error) {
+    unavailable.add(locale)
+    console.warn(`[i18n] the ${locale} catalog failed to load; showing English`, error)
+  }
+
+  bump()
 }
 
 function toTree(translations: AppLocaleRegistration['translations'], base: Translations): Record<string, unknown> {
@@ -274,5 +303,6 @@ export function resolveTranslations(locale: Locale, shell: ShellWording = curren
 /** Test seam: forget every registration. */
 export function resetAppLocaleRegistry(): void {
   entries.clear()
+  unavailable.clear()
   bump()
 }

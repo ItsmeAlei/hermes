@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 
-import { TRANSLATIONS } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { normalize } from '@/lib/text'
 
 import { redesignSettingsLabels } from '../settings/redesign-navigation'

@@ -2,8 +2,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import type { DesktopUninstallSummary } from '@/global'
-import { I18nProvider, TRANSLATIONS, useI18n } from '@/i18n'
+import { I18nProvider, useI18n } from '@/i18n'
 import type { I18nContextValue } from '@/i18n'
+import { TRANSLATIONS } from '@/i18n/catalog'
 import { en } from '@/i18n/en'
 import { $shellChoice } from '@/store/shell-variant'
 
