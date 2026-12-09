@@ -20,6 +20,7 @@ import {
 } from '@/store/layout'
 import { $activeGatewayProfile, $profiles, setShowAllProfiles } from '@/store/profile'
 import { $projectScope, ALL_PROJECTS } from '@/store/project-scope'
+import { $projectSessionIds } from '@/store/project-sessions'
 import { $projectTree } from '@/store/projects'
 import {
   $currentCwd,
@@ -593,47 +594,36 @@ describe('ChatSidebar messaging owners', () => {
 })
 
 describe('ChatSidebar flat Projects section', () => {
-  const project = {
-    id: 'p_demo',
-    label: 'demo',
-    path: '/repos/demo',
-    repos: [],
-    sessionCount: 1,
-    sessionIds: ['tile-one']
-  }
-
   afterEach(() => {
     cleanup()
-    $projectTree.set([])
+    $projectSessionIds.set([])
     $sessions.set([])
   })
 
   it('sits above Sessions and takes its sessions out of the Sessions list, like Pinned', () => {
-    $projectTree.set([project])
     $sessions.set(sessionRows)
+    $projectSessionIds.set(['tile-one'])
 
     renderSidebar('/', 'chat')
 
-    const projectsLabel = screen.getByText('Projects')
+    const projects = window.document.querySelector('[data-session-project-drop]')
     const sessionsLabel = screen.getByText('Sessions')
 
-    expect(projectsLabel.compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // The project row is a session drop target (session-drag.ts moves a dropped row there).
-    expect(window.document.querySelector('[data-sessions-project="p_demo"]')).toBeTruthy()
-    expect(screen.getByText('Tile two')).toBeTruthy()
-
-    for (const row of screen.queryAllByText('Tile one')) {
-      expect(row.closest('[data-sessions-project]')).toBeTruthy()
-    }
+    expect(projects).toBeTruthy()
+    expect(projects!.compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByText('Tile one')).toHaveLength(1)
+    expect(screen.getByText('Tile one').closest('[data-session-project-drop]')).toBe(projects)
+    expect(screen.getByText('Tile two').closest('[data-session-project-drop]')).toBeNull()
   })
 
-  it('offers New project when there are no projects', () => {
+  it('is a drop target with a hint even when empty', () => {
     $sessions.set(sessionRows)
 
     renderSidebar('/', 'chat')
 
-    expect(screen.getByText('Projects')).toBeTruthy()
-    expect(window.document.querySelector('[data-new-project-row]')?.textContent).toContain(en.sidebar.projects.newButton)
+    const projects = window.document.querySelector('[data-session-project-drop]')
+
+    expect(projects?.textContent).toContain(en.sidebar.projects.dropHint)
     expect(screen.getByText('Tile one')).toBeTruthy()
   })
 })

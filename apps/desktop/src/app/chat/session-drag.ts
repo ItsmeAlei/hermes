@@ -14,8 +14,10 @@
  *     (same call the row's own "Move to project" menu item makes);
  *   - the sidebar PINNED section → pin: same call as the row's "Pin" menu
  *     item (a row already in Pinned isn't a pin target — it reorders there);
+ *   - the sidebar PROJECTS section → file: add the session to that list
+ *     (store/project-sessions.ts), the Pinned-style list the user curates;
  *   - a sidebar SESSION LIST, from a pinned row → unpin: same call as the
- *     row's "Unpin" menu item;
+ *     row's "Unpin" menu item; from a Projects row → take it out of Projects;
  *   - anything else (terminal, gutters) → deny.
  *
  * Zones that don't host a chat surface are NOT targets — the overlay never
@@ -55,6 +57,7 @@ import { translateNow } from '@/i18n'
 import { $pinnedSessionIds, pinSession, unpinSession } from '@/store/layout'
 import { notifyError } from '@/store/notifications'
 import { requestFreshSession } from '@/store/profile'
+import { $projectSessionIds, addProjectSession, removeProjectSession } from '@/store/project-sessions'
 import { moveSessionToProject, projectIdForCwd } from '@/store/projects'
 import { $selectedStoredSessionId, $sessions, sessionMatchesStoredId, sessionPinId } from '@/store/session'
 import { $sessionTiles, nextSessionTileForWorkspace, openSessionTile, type TileDock } from '@/store/session-states'
@@ -67,6 +70,7 @@ import { tileZoneHost } from './tile-zone-host'
 export const PROJECT_ROW_DROP_ATTR = 'data-session-drop-hover'
 export const PIN_DROP_SELECTOR = '[data-session-pin-drop]'
 export const UNPIN_DROP_SELECTOR = '[data-session-unpin-drop]'
+export const PROJECT_LIST_DROP_SELECTOR = '[data-session-project-drop]'
 
 /** A sidebar project row's drop geometry — tagged by `ProjectOverviewRow` via
  *  `data-sessions-project`. */
@@ -149,6 +153,9 @@ export function startSessionDrag(
   let zoneHost = new Map<string, ReturnType<typeof tileZoneHost>>()
   let projectRows: ProjectRowSnapshot[] = []
   let pinTarget: { el: HTMLElement; rect: ZoneRect } | null = null
+  let projectListTarget: { el: HTMLElement; rect: ZoneRect } | null = null
+  // Where the row was lifted from, so a drop on a session list takes it out.
+  let fromProjectList = false
   let unpinTargets: { el: HTMLElement; rect: ZoneRect }[] = []
 
   // Commit intent, updated per resolved move (the machinery flushes the final
@@ -158,6 +165,7 @@ export function startSessionDrag(
   let moveToProject: null | string = null
   let pin = false
   let unpin = false
+  let fileToProjects = false
   let hoveredUnpin: HTMLElement | null = null
   // The project row currently painted as the drop target, so a move to a
   // different row (or off any row) clears the one it left — imperative like
@@ -177,6 +185,16 @@ export function startSessionDrag(
       hoveredUnpin?.removeAttribute(PROJECT_ROW_DROP_ATTR)
       el?.setAttribute(PROJECT_ROW_DROP_ATTR, 'true')
       hoveredUnpin = el
+    }
+  }
+
+  const setProjectListHover = (on: boolean) => {
+    fileToProjects = on
+
+    if (on) {
+      projectListTarget?.el.setAttribute(PROJECT_ROW_DROP_ATTR, 'true')
+    } else {
+      projectListTarget?.el.removeAttribute(PROJECT_ROW_DROP_ATTR)
     }
   }
 
@@ -228,9 +246,22 @@ export function startSessionDrag(
 
       const pinEl = fromPinned || alreadyPinned ? null : queryAllVisible<HTMLElement>(PIN_DROP_SELECTOR)[0]
       pinTarget = pins && pinEl ? { el: pinEl, rect: snapRect(pinEl) } : null
-      unpinTargets = fromPinned
-        ? queryAllVisible<HTMLElement>(UNPIN_DROP_SELECTOR).map(el => ({ el, rect: snapRect(el) }))
-        : []
+      // Projects mirrors Pinned: a row already filed there reorders there and
+      // can be dropped back on a session list to come out.
+      fromProjectList = pins && Boolean(source?.closest(PROJECT_LIST_DROP_SELECTOR))
+      const projectIds = $projectSessionIds.get()
+
+      const alreadyFiled = draggedSession
+        ? projectIds.includes(draggedSession.id) || projectIds.includes(sessionPinId(draggedSession))
+        : projectIds.includes(payload.id)
+
+      const projectListEl =
+        pins && !fromProjectList && !alreadyFiled ? queryAllVisible<HTMLElement>(PROJECT_LIST_DROP_SELECTOR)[0] : null
+      projectListTarget = projectListEl ? { el: projectListEl, rect: snapRect(projectListEl) } : null
+      unpinTargets =
+        fromPinned || fromProjectList
+          ? queryAllVisible<HTMLElement>(UNPIN_DROP_SELECTOR).map(el => ({ el, rect: snapRect(el) }))
+          : []
       source?.style.setProperty('opacity', '0.45')
       // The same sentinel the zone overlay + chat surfaces key off — the
       // whole drop language (sheets, pills, caret, link overlay) lights up.
@@ -244,6 +275,7 @@ export function startSessionDrag(
 
       clearProjectHover()
       setPinHover(false)
+      setProjectListHover(false)
       setUnpinHover(null)
     },
 
@@ -259,6 +291,19 @@ export function startSessionDrag(
       }
 
       setPinHover(false)
+
+      if (projectListTarget && rectContains(projectListTarget.rect, x, y)) {
+        split = null
+        link = null
+        moveToProject = null
+        clearProjectHover()
+        setUnpinHover(null)
+        setProjectListHover(true)
+
+        return null
+      }
+
+      setProjectListHover(false)
 
       // The sidebar hosts no MAIN tile, so it's outside every pane-shell
       // zone — a project row is the one thing in that dead space a session
@@ -375,13 +420,21 @@ export function startSessionDrag(
       } else if (link) {
         // The "link to chat" drop: an @session chip in that surface's composer.
         requestComposerInsertRefs([sessionInlineRef(payload)], { target: link })
-      } else if (pin || unpin) {
-        // Same store calls as the row's own "Pin" / "Unpin" menu items.
+      } else if (fileToProjects || pin || unpin) {
+        // Same store calls as the row's own "Pin" / "Unpin" menu items. A
+        // session sits in one of Pinned / Projects / Sessions at a time.
         const session = $sessions.get().find(s => sessionMatchesStoredId(s, payload.id))
         const pinId = session ? sessionPinId(session) : payload.id
 
-        if (pin) {
+        if (fileToProjects) {
+          unpinSession(pinId)
+          addProjectSession(pinId)
+        } else if (pin) {
+          removeProjectSession(pinId)
           pinSession(pinId)
+        } else if (fromProjectList) {
+          removeProjectSession(pinId)
+          removeProjectSession(payload.id)
         } else {
           unpinSession(pinId)
         }

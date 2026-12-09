@@ -231,6 +231,7 @@ export const arChrome = {
     projects: {
       showAllSessions: 'عرض جميع الجلسات',
       sectionLabel: 'المشاريع',
+      dropHint: 'اسحب محادثة إلى هنا لإضافتها',
       home: 'الرئيسية',
       autoDiscovered: 'مكتشف تلقائيًا',
       newButton: 'مشروع جديد',

@@ -3,6 +3,7 @@ import type { Translations } from './types'
 export const enProjects: Translations['sidebar']['projects'] = {
   showAllSessions: 'Show all sessions',
   sectionLabel: 'Projects',
+  dropHint: 'Drag a chat here to add it',
   home: 'Home',
   autoDiscovered: 'Auto-discovered',
   newButton: 'New project',

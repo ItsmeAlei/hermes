@@ -3,6 +3,7 @@ import type { TranslationOverrides } from './define-locale'
 export const esProjects: NonNullable<TranslationOverrides['sidebar']>['projects'] = {
   showAllSessions: 'Mostrar todas las sesiones',
   sectionLabel: 'Proyectos',
+  dropHint: 'Arrastra un chat aquí para añadirlo',
   home: 'Inicio',
   autoDiscovered: 'Detectado automáticamente',
   newButton: 'Nuevo proyecto',

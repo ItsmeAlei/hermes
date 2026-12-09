@@ -3,6 +3,7 @@ import type { TranslationOverrides } from './define-locale'
 export const zhProjects: NonNullable<TranslationOverrides['sidebar']>['projects'] = {
   showAllSessions: '显示所有会话',
   sectionLabel: '项目',
+  dropHint: '将对话拖到这里即可添加',
   home: '主页',
   autoDiscovered: '自动发现',
   newButton: '新建项目',

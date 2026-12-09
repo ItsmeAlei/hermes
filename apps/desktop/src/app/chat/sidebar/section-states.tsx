@@ -86,6 +86,21 @@ export function SidebarPinnedEmptyState({ archived, filtered }: { archived: bool
   )
 }
 
+// The Projects section before anything is dragged into it: the same quiet row
+// as Pinned's hint, telling how to fill it.
+export function SidebarProjectsEmptyState() {
+  const { t } = useI18n()
+
+  return (
+    <div className="flex min-h-7 items-center gap-1.5 rounded-lg pl-2 text-[0.75rem] text-(--ui-text-tertiary)">
+      <span className="grid w-3.5 shrink-0 place-items-center text-(--ui-text-quaternary)">
+        <Codicon name="folder-library" size="0.75rem" />
+      </span>
+      <span>{t.sidebar.projects.dropHint}</span>
+    </div>
+  )
+}
+
 // A failed drill-in load must not share the "no sessions yet" copy — that
 // reads as data loss. Borrows the row chrome so it resolves into the rows it
 // replaces without the list stepping sideways.

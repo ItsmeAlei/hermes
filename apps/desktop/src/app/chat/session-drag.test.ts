@@ -6,6 +6,7 @@ import { group } from '@/components/pane-shell/tree/model'
 import { $layoutTree, closeTreePane } from '@/components/pane-shell/tree/store'
 import { $pinnedSessionIds } from '@/store/layout'
 import { requestFreshSession } from '@/store/profile'
+import { $projectSessionIds } from '@/store/project-sessions'
 import { moveSessionToProject, projectIdForCwd } from '@/store/projects'
 import { $selectedStoredSessionId, $sessions } from '@/store/session'
 import { $sessionTiles, nextSessionTileForWorkspace, openSessionTile } from '@/store/session-states'
@@ -108,6 +109,7 @@ afterEach(() => {
   $sessionTiles.set([])
   $sessions.set([])
   $pinnedSessionIds.set([])
+  $projectSessionIds.set([])
 })
 
 describe('session drop targeting across stacked tabs', () => {
@@ -345,5 +347,58 @@ describe('session drop targeting from Pinned back onto a session list', () => {
     dragTo(outside, 100, 300)
 
     expect($pinnedSessionIds.get()).toEqual(['root-1'])
+  })
+})
+
+/** The sidebar Projects section, exactly as `SidebarSessionsSection` tags it. */
+function mountProjectsSection(box = { left: 0, top: 0, right: 200, bottom: 120 }) {
+  const section = document.createElement('div')
+  section.setAttribute('data-session-project-drop', '')
+  document.body.appendChild(section)
+  stubRect(section, box)
+
+  return section
+}
+
+describe('session drop targeting onto the Projects section', () => {
+  beforeEach(() => {
+    mountStackedTabs()
+    $layoutTree.set(group(['sessions'], { id: 'g1' }))
+    $sessions.set([{ id: 'dragged', cwd: '', _lineage_root_id: 'root-1' } as never])
+  })
+
+  it('files the dragged session there, even with no folder or project behind it', () => {
+    mountProjectsSection()
+
+    dragTo(document.getElementById('row')!, 100, 20)
+
+    expect($projectSessionIds.get()).toEqual(['root-1'])
+    expect(openSessionTile).not.toHaveBeenCalled()
+    expect(moveSessionToProject).not.toHaveBeenCalled()
+  })
+
+  it('takes a pinned session out of Pinned when it is dropped on Projects', () => {
+    $pinnedSessionIds.set(['root-1'])
+    mountProjectsSection()
+
+    dragTo(document.getElementById('row')!, 100, 20)
+
+    expect($pinnedSessionIds.get()).toEqual([])
+    expect($projectSessionIds.get()).toEqual(['root-1'])
+  })
+
+  it('takes a row back out when it is dropped from Projects onto the session list', () => {
+    $projectSessionIds.set(['root-1'])
+    const projects = mountProjectsSection({ left: 0, top: 0, right: 200, bottom: 100 })
+    const row = document.getElementById('row')!
+    projects.appendChild(row)
+    const list = document.createElement('div')
+    list.setAttribute('data-session-unpin-drop', '')
+    document.body.appendChild(list)
+    stubRect(list, { left: 0, top: 100, right: 200, bottom: 600 })
+
+    dragTo(row, 100, 300)
+
+    expect($projectSessionIds.get()).toEqual([])
   })
 })

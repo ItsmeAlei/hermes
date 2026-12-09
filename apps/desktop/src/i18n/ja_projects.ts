@@ -3,6 +3,7 @@ import type { TranslationOverrides } from './define-locale'
 export const jaProjects: NonNullable<TranslationOverrides['sidebar']>['projects'] = {
   showAllSessions: 'すべてのセッションを表示',
   sectionLabel: 'プロジェクト',
+  dropHint: 'チャットをここにドラッグして追加',
   home: 'ホーム',
   autoDiscovered: '自動検出',
   showAllCount: count => `${count} 件のセッションをすべて表示`,

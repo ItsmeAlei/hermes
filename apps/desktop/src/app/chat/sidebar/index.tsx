@@ -65,7 +65,6 @@ import {
   pinSession,
   SESSION_SEARCH_FOCUS_EVENT,
   setPinnedSessionOrder,
-  setSidebarAgentsGrouped,
   setSidebarCronOpen,
   setSidebarPinsOpen,
   setSidebarProjectOrderIds,
@@ -92,6 +91,7 @@ import {
 } from '@/store/profile'
 import { $profileRailVisible } from '@/store/profile-rail-prefs'
 import { $projectScope, ALL_PROJECTS, exitProjectScope } from '@/store/project-scope'
+import { $projectSessionIds, setProjectSessionOrder } from '@/store/project-sessions'
 import {
   $activeProjectId,
   $newProjectDropPlacement,
@@ -153,7 +153,6 @@ import { SidebarFilterMenu } from './filter-menu'
 import { buildGatewaySessionGroups, scopeGatewaySessionGroups, useGatewaySessionGroups } from './gateway-group-model'
 import { SidebarLoadMoreRow } from './load-more-row'
 import { navItemActive, NavItemTrailing, useSidebarNavItems } from './nav-items'
-import { SidebarNewProjectRow } from './new-project-row'
 import { orderByIds, reconcileOrderIds, resolveManualSessionOrderIds, sameIds } from './order'
 import { filterSessionsByProfileScope } from './profile-scope'
 import { ProfileRail } from './profile-switcher'
@@ -186,6 +185,7 @@ import {
   SidebarBlankState,
   SidebarLoadErrorState,
   SidebarPinnedEmptyState,
+  SidebarProjectsEmptyState,
   SidebarSessionSkeletons,
   SidebarStorageCorruptNotice
 } from './section-states'
@@ -412,6 +412,7 @@ export function ChatSidebar({
   const agentsOpen = useStore($sidebarRecentsOpen)
   const cronOpen = useStore($sidebarCronOpen)
   const projectsListOpen = useStore($sidebarProjectsOpen)
+  const projectSessionIds = useStore($projectSessionIds)
   // The sidebar highlight tracks the FOCUSED session — the interacted tile's
   // tab, else the main selection — so it stays 1:1 with whatever tab is active.
   const selectedSessionId = useStore($focusedStoredSessionId)
@@ -1179,44 +1180,44 @@ export function ChatSidebar({
     [projectModel, syncProjectCwd]
   )
 
-  // The flat view's Projects list: a row click is the ⌘K "go to project" —
-  // flip to grouped mode (the only view that can show a project's lanes) and
-  // enter it there.
-  const onOpenProjectFromList = useCallback(
-    (id: string) => {
-      setSidebarAgentsGrouped(true)
-      onEnterProject(id)
-    },
-    [onEnterProject]
-  )
-
-  const realProjects = useMemo(() => projectModel.filter(node => !node.isNoProject), [projectModel])
-
-  // The flat view's Projects section works like Pinned: it sits above Sessions,
-  // each project row previews its own sessions, and a session dropped on a row
-  // moves there. A session it shows leaves the Sessions list, as a pin does.
+  // The flat view's Projects section works like Pinned: a list of sessions the
+  // user dragged there (store/project-sessions.ts), above Sessions. A session
+  // in it leaves the Sessions list, as a pin does, and a pin wins over it.
   const flatProjectsShown = !worktreeGroupingActive && !showArchived && !trimmedQuery
-  const realProjectIds = useMemo(() => new Set(realProjects.map(node => node.id)), [realProjects])
 
-  const isUnderFlatProject = useCallback(
-    (session: SessionInfo) => {
-      const id = sessionBucketId(session, projects, projectOwners)
+  const projectListSessions = useMemo(() => {
+    const seen = new Set<SessionInfo>()
 
-      return id !== null && realProjectIds.has(id)
-    },
-    [projects, projectOwners, realProjectIds]
-  )
+    for (const id of projectSessionIds) {
+      const session = sessionByAnyId.get(id)
 
-  const flatProjectPreviews = useMemo<Record<string, SessionInfo[]>>(
-    () =>
-      flatProjectsShown
-        ? overlayLivePreviews(realProjects, agentSessions, projects, showAllSessions ? Infinity : PROJECT_PREVIEW_COUNT, {
-            ownerKey,
-            removed: removedSessionIds,
-            rankIds: sortOrderIds
-          })
-        : {},
-    [flatProjectsShown, realProjects, agentSessions, projects, removedSessionIds, sortOrderIds, showAllSessions, ownerKey]
+      if (session && !isPinnedSession(session)) {
+        seen.add(session)
+      }
+    }
+
+    return [...seen]
+  }, [projectSessionIds, sessionByAnyId, isPinnedSession])
+
+  const projectListIdentitySet = useMemo(() => {
+    const ids = new Set(projectSessionIds)
+
+    for (const session of projectListSessions) {
+      ids.add(session.id)
+
+      if (session._lineage_root_id) {
+        ids.add(session._lineage_root_id)
+      }
+    }
+
+    return ids
+  }, [projectSessionIds, projectListSessions])
+
+  const isInProjectList = useCallback(
+    (session: SessionInfo) =>
+      projectListIdentitySet.has(session.id) ||
+      (session._lineage_root_id != null && projectListIdentitySet.has(session._lineage_root_id)),
+    [projectListIdentitySet]
   )
 
   // The section header must name what the section is showing. Grouped mode
@@ -1340,12 +1341,12 @@ export function ChatSidebar({
   const connectionsRegistry = useStore($connectionsRegistry)
   const profileColors = useStore($profileColors)
 
-  // The flat Sessions list leaves out what the Projects section above it shows
-  // (see isUnderFlatProject), the way it leaves out pins. Grouped, archived and
-  // search views keep every session.
+  // The flat Sessions list leaves out what the Projects section above it shows,
+  // the way it leaves out pins. Grouped, archived and search views keep every
+  // session.
   const displayAgentSessions = useMemo(
-    () => (flatProjectsShown ? agentSessions.filter(session => !isUnderFlatProject(session)) : agentSessions),
-    [flatProjectsShown, agentSessions, isUnderFlatProject]
+    () => (flatProjectsShown ? agentSessions.filter(session => !isInProjectList(session)) : agentSessions),
+    [flatProjectsShown, agentSessions, isInProjectList]
   )
 
   // Pagination is scope-aware. In "All profiles" mode it tracks the global
@@ -1749,35 +1750,24 @@ export function ChatSidebar({
                 activeSessionId={activeSidebarSessionId}
                 contentClassName="flex flex-col gap-px rounded-lg pb-2 pt-1"
                 dndSensors={dndSensors}
-                emptyState={<SidebarNewProjectRow label={s.projects.newButton} onClick={openProjectCreate} />}
-                headerAction={
-                  <SidebarSectionAddButton
-                    ariaLabel={s.projects.newButton}
-                    onNewProjectDrag={{ onArm: placement => $newProjectDropPlacement.set(placement) }}
-                    onPlainClick={openProjectCreate}
-                  />
-                }
+                emptyState={<SidebarProjectsEmptyState />}
                 label={s.projects.sectionLabel}
                 onArchiveSession={onArchiveSession}
                 onBranchSession={onBranchSession}
                 onDeleteSession={onDeleteSession}
-                onEnterProject={onOpenProjectFromList}
-                onNewSessionInWorkspace={onNewSessionInWorkspace}
-                onNewSessionSplit={onNewSessionSplit}
-                onReorderProjects={showAllProfiles ? undefined : reorderProjects}
+                onReorderSessions={setProjectSessionOrder}
                 onResumeSession={onResumeSession}
                 onToggle={() => setSidebarProjectsOpen(!projectsListOpen)}
                 onTogglePin={pinSession}
                 onToggleUnread={toggleUnread}
                 open={projectsListOpen}
                 pinned={false}
-                projectOverview={realProjects}
-                projectOverviewHidden={overviewHidden}
-                projectOverviewPreviews={flatProjectPreviews}
-                projectsLoading={projectTreeLoading}
+                preserveOrder
+                projectList
                 rootClassName="shrink-0 p-0 pb-1"
-                sessions={[]}
+                sessions={projectListSessions}
                 showProfileTags={showAllProfiles}
+                sortable={projectListSessions.length > 1}
               />
             )}
 
