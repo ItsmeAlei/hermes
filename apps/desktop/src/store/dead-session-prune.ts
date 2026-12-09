@@ -27,7 +27,8 @@ import { dropInterruptedSends, interruptedSendScopes } from '@/store/composer-ou
 import { $queuedPromptsBySession, clearQueuedPrompts } from '@/store/composer-queue'
 import { $pinnedSessionIds, unpinSession } from '@/store/layout'
 import { $activeGatewayProfile, $profiles, normalizeProfileKey } from '@/store/profile'
-import { $sessions } from '@/store/session'
+import { $selectedStoredSessionId, $sessions } from '@/store/session'
+import { $sessionTiles } from '@/store/session-states'
 
 import { forgetPinSyncState } from './session-pin-sync'
 
@@ -119,10 +120,33 @@ async function sessionVerdict(id: string): Promise<Verdict> {
   return 'dead'
 }
 
-/** Stored ids no loaded sidebar row covers — the only ids that can be dead. */
+/**
+ * Sessions open on screen right now: every tab, plus the main chat. A new tab's
+ * session is born unlisted and lazy, so state.db has no row for it until its
+ * first turn and a by-id probe 404s everywhere. Without this, the text typed
+ * into a new tab (and anything queued there) was swept as a dead session's the
+ * moment the sidebar list changed, and was gone on return or relaunch.
+ */
+function openSessionIds(): Set<string> {
+  const open = new Set<string>()
+
+  for (const tile of $sessionTiles.get()) {
+    open.add(tile.storedSessionId)
+  }
+
+  const selected = $selectedStoredSessionId.get()
+
+  if (selected) {
+    open.add(selected)
+  }
+
+  return open
+}
+
+/** Stored ids no loaded sidebar row (or open tab) covers — the only ids that can be dead. */
 function collectCandidates(): string[] {
   const rows = $sessions.get()
-  const covered = new Set<string>()
+  const covered = openSessionIds()
 
   for (const row of rows) {
     if (row.id) {
@@ -174,7 +198,7 @@ function dropDeadId(id: string): void {
   // Cheap re-verification before destructive drops: if a row for this id
   // appeared while the probe was in flight (a session resurrected or a slow
   // page landed), the id is no longer dead — keep every entry.
-  const covered = $sessions.get().some(row => row.id === id || row._lineage_root_id === id)
+  const covered = openSessionIds().has(id) || $sessions.get().some(row => row.id === id || row._lineage_root_id === id)
 
   if (covered) {
     return

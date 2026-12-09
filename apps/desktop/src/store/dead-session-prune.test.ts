@@ -19,7 +19,8 @@ import { clearSessionDraft, stashSessionDraft, takeSessionDraft } from '@/store/
 import { $queuedPromptsBySession, enqueueQueuedPrompt, getQueuedPrompts } from '@/store/composer-queue'
 import { $pinnedSessionIds } from '@/store/layout'
 import { $activeGatewayProfile, $profiles } from '@/store/profile'
-import { $sessions } from '@/store/session'
+import { $selectedStoredSessionId, $sessions } from '@/store/session'
+import { $sessionTiles } from '@/store/session-states'
 
 import { __runDeadSessionPrunePass, resetDeadSessionPrune, watchDeadSessionPrune } from './dead-session-prune'
 
@@ -62,9 +63,36 @@ afterEach(() => {
   $sessions.set([])
   $pinnedSessionIds.set([])
   $queuedPromptsBySession.set({})
+  $sessionTiles.set([])
+  $selectedStoredSessionId.set(null)
 })
 
 describe('__runDeadSessionPrunePass', () => {
+  it('keeps the draft and queue of a new tab whose lazy session has no row yet', async () => {
+    $sessions.set([row('unrelated')])
+    $sessionTiles.set([{ storedSessionId: 'new-tab-session' }])
+    $selectedStoredSessionId.set('new-main-session')
+    stashSessionDraft('new-tab-session', 'typed in the new tab', [])
+    stashSessionDraft('new-main-session', 'typed in main', [])
+    enqueueQueuedPrompt('new-tab-session', { attachments: [], text: 'queued in the new tab' })
+    getSessionMock.mockRejectedValue(notFound())
+
+    await __runDeadSessionPrunePass()
+
+    expect(getSessionMock).not.toHaveBeenCalled()
+    expect(takeSessionDraft('new-tab-session').text).toBe('typed in the new tab')
+    expect(takeSessionDraft('new-main-session').text).toBe('typed in main')
+    expect(getQueuedPrompts('new-tab-session')).toHaveLength(1)
+
+    // Once the tab closes, its draft is an ordinary dead reference again.
+    $sessionTiles.set([])
+    $selectedStoredSessionId.set(null)
+    await __runDeadSessionPrunePass()
+
+    expect(takeSessionDraft('new-tab-session').text).toBe('')
+    clearSessionDraft('new-main-session')
+  })
+
   it('unpins a pin whose session 404s on every profile', async () => {
     $sessions.set([row('unrelated')])
     $pinnedSessionIds.set(['dead-pin'])
