@@ -55,6 +55,36 @@ function firstRealVersion(candidates: Array<string | null | undefined>): string 
   return ''
 }
 
+/**
+ * Per-commit identity from the stamp's own commit, for stamps that carry no
+ * `displayVersion` (a local desktop build stamps `commit` but leaves the
+ * release string null).
+ *
+ * Without this the version collapses to the runtime's bare release and every
+ * update keeps showing the identical number — the stamp is written once at
+ * build time, and `hermes update` never rewrites it. The shape mirrors
+ * Python's `_derived_version`: `<base>+<distance>.g<sha>`, or `git.<sha>` with
+ * no base release known.
+ */
+function stampIdentity(stamp: Readonly<InstallStamp>, fallbackBase: string): string {
+  const sha = stamp.commit ? stamp.commit.slice(0, 7) : ''
+
+  if (!sha) {
+    return ''
+  }
+
+  const base = firstRealVersion([stamp.baseVersion, fallbackBase])
+  const dirty = stamp.dirty ? '.dirty' : ''
+
+  if (!base) {
+    return `git.${sha}${dirty}`
+  }
+
+  const distance = stamp.distance ?? (stamp.commitDate ? 1 : 0)
+
+  return `${base}+${distance}.g${sha}${dirty}`
+}
+
 /** Map version info to the native About panel string. Unlike the renderer —
  *  which renders '' as its localized "unavailable" copy — an empty
  *  applicationVersion falls back to the bundle version (the 0.0.0 placeholder
@@ -92,8 +122,8 @@ export function appVersionInfo(
     appVersion: build
       ? `${build.sourceVersion} (${build.channel} #${build.sequence}, ${build.commit.slice(0, 8)})`
       : stamp.payload === 'bootstrap'
-        ? firstRealVersion([runtimeVersion, stamp.displayVersion, stamp.baseVersion, packageVersion])
-        : firstRealVersion([stamp.displayVersion, stamp.baseVersion, packageVersion, runtimeVersion]),
+        ? firstRealVersion([stampIdentity(stamp, runtimeVersion), stamp.displayVersion, runtimeVersion, stamp.baseVersion, packageVersion])
+        : firstRealVersion([stamp.displayVersion, stampIdentity(stamp, runtimeVersion), stamp.baseVersion, packageVersion, runtimeVersion]),
     baseVersion: build?.sourceVersion ?? stamp.baseVersion ?? undefined,
     sequence: build?.sequence,
     buildId: build?.buildId,
