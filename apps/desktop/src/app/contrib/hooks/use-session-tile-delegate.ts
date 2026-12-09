@@ -24,6 +24,7 @@ import { markReasoningEffortPending } from '@/lib/chat-runtime'
 import { type GuardedModelSwitchResult, surfaceModelSwitchConfirm } from '@/lib/guarded-model-switch'
 import { noteSentMessage } from '@/store/ia-first-result'
 import { notify } from '@/store/notifications'
+import { markOwnTurn } from '@/store/notify-own-turns'
 import {
   isReadOnlyRuntimeId,
   isStoredTranscriptReadOnly,
@@ -747,7 +748,11 @@ export function useSessionTileDelegate({
         await withSessionNotFoundResume(
           runtimeId,
           storedSessionId,
-          liveId => routedRequest('prompt.submit', { session_id: liveId, text }, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS),
+          liveId => {
+            markOwnTurn(liveId)
+
+            return routedRequest('prompt.submit', { session_id: liveId, text }, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)
+          },
           {
             requestGateway: routedRequest,
             onRecovered: recoveredId => {

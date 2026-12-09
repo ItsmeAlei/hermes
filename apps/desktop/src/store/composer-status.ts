@@ -553,6 +553,7 @@ export function reconcileBackgroundProcesses(sid: string, procs: GatewayProcessE
       dispatchNativeNotification({
         body,
         kind: 'backgroundDone',
+        namedTitleKey: item.state === 'failed' ? 'notifications.native.backgroundFailedTitleNamed' : undefined,
         sessionId: sid,
         title: translateNow(
           item.state === 'failed'

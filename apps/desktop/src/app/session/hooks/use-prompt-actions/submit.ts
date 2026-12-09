@@ -26,6 +26,7 @@ import { queuePausedOnLostTurn, serverOwnsComposerQueue } from '@/store/composer
 import { $hudMode } from '@/store/hud'
 import { noteSentMessage } from '@/store/ia-first-result'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
+import { markOwnTurn } from '@/store/notify-own-turns'
 import { consumePendingCredentialWarning, requestDesktopOnboarding } from '@/store/onboarding'
 import { trackPendingSubmission } from '@/store/pending-submissions'
 import { isStoredTranscriptReadOnly } from '@/store/read-only-transcript'
@@ -1290,6 +1291,7 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
                 }
 
                 const params: Record<string, unknown> = { ...prepared.params, session_id: liveId }
+                markOwnTurn(liveId)
 
                 try {
                   return await requestGateway<SubmitReceipt>('prompt.submit', params, PROMPT_SUBMIT_REQUEST_TIMEOUT_MS)

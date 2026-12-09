@@ -10,6 +10,7 @@ import { recordFeatureToggle } from './desktop-metrics'
 import { $gateway } from './gateway'
 import { $hapticsMuted } from './haptics'
 import { withinNativeNotifyBaseline } from './notify-baseline'
+import { isOwnTurn, takeOwnTurn } from './notify-own-turns'
 import {
   answerApproval,
   clearApprovalRequest,
@@ -145,7 +146,10 @@ function isBackgrounded(): boolean {
   return typeof document.hasFocus === 'function' && !document.hasFocus()
 }
 
-function shouldFire(kind: NativeNotificationKind, sessionId?: null | string, global = false): boolean {
+// Completion kinds that end a turn this window may have started (see notify-own-turns).
+const TURN_END_KINDS = new Set<NativeNotificationKind>(['turnDone', 'turnError'])
+
+function shouldFire(kind: NativeNotificationKind, sessionId?: null | string, global = false, ownTurn = false): boolean {
   // Global notifications aren't tied to a chat session (e.g. pet generation,
   // which runs from the command center with no active conversation). They fire
   // whenever the user is away, with no session-match requirement — otherwise a
@@ -159,9 +163,21 @@ function shouldFire(kind: NativeNotificationKind, sessionId?: null | string, glo
     return isBackgrounded() || (Boolean(sessionId) && sessionId !== $activeSessionId.get())
   }
 
-  // Completion kinds: only the active session, only while away — so a busy
+  if (!sessionId) {
+    return false
+  }
+
+  const inView = sessionId === $activeSessionId.get()
+
+  // A turn the user started from this window, or a background task they launched,
+  // is worth a toast wherever it finished, unless they are looking right at it.
+  if (ownTurn || kind === 'backgroundDone') {
+    return isBackgrounded() || !inView
+  }
+
+  // Any other completion: only the active session, only while away — so a busy
   // gateway (messaging, kanban, cron) can't spam a toast per background session.
-  return isBackgrounded() && Boolean(sessionId) && sessionId === $activeSessionId.get()
+  return isBackgrounded() && inView
 }
 
 /** Last-resort label for a session the renderer has no row for (yet): the id
@@ -173,7 +189,10 @@ const shortSessionId = (id: string) => `#${id.slice(-6)}`
  *  `title` stays the bare fallback for a prompt with no session. */
 const NAMED_TITLE_KEYS: Partial<Record<NativeNotificationKind, string>> = {
   approval: 'notifications.native.approvalTitleNamed',
-  input: 'notifications.native.inputTitleNamed'
+  backgroundDone: 'notifications.native.backgroundDoneTitleNamed',
+  input: 'notifications.native.inputTitleNamed',
+  turnDone: 'notifications.native.turnDoneTitleNamed',
+  turnError: 'notifications.native.turnErrorTitleNamed'
 }
 
 /** Sidebar naming order (title → preview → short id) via the locale's
@@ -228,10 +247,15 @@ export interface NativeNotificationInput {
 
 /** Every guard dispatch applies before its throttle: the preference and kind, the post-connect quiet
  *  interval and the focus/active-session condition. Reads only, so it can be asked ahead of time. */
-function nativeNotificationPasses({ global, kind, sessionId }: Pick<NativeNotificationInput, 'global' | 'kind' | 'sessionId'>) {
+function nativeNotificationPasses(
+  { global, kind, sessionId }: Pick<NativeNotificationInput, 'global' | 'kind' | 'sessionId'>,
+  ownTurn = false
+) {
   const prefs = $nativeNotifyPrefs.get()
 
-  return prefs.enabled && prefs.kinds[kind] && !withinNativeNotifyBaseline() && shouldFire(kind, sessionId, global)
+  return (
+    prefs.enabled && prefs.kinds[kind] && !withinNativeNotifyBaseline() && shouldFire(kind, sessionId, global, ownTurn)
+  )
 }
 
 // Main's answer to whether it can show an OS notification, asked once per window (bridge); false
@@ -284,14 +308,17 @@ function hostCanNotify(): boolean {
  *  browser bridge checks, on Desktop main's OS notification support. The dispatch throttle is not
  *  predicted (asking must not spend it), nor whether the OS then displays it. */
 export function turnDoneNotificationWouldFire(sessionId: string): boolean {
-  return nativeNotificationPasses({ kind: 'turnDone', sessionId }) && hostCanNotify()
+  return nativeNotificationPasses({ kind: 'turnDone', sessionId }, isOwnTurn(sessionId)) && hostCanNotify()
 }
 
 /** Returns true when the notification passed every guard and was handed to the
  *  OS bridge — callers registering per-notification state (plugin handlers)
  *  must only do so on true, or suppressed/throttled notifications leak it. */
 export function dispatchNativeNotification(input: NativeNotificationInput): boolean {
-  if (!nativeNotificationPasses(input)) {
+  // The turn ends here whether or not it toasts, so the mark is spent either way.
+  const ownTurn = TURN_END_KINDS.has(input.kind) && takeOwnTurn(input.sessionId)
+
+  if (!nativeNotificationPasses(input, ownTurn)) {
     return false
   }
 
@@ -302,7 +329,7 @@ export function dispatchNativeNotification(input: NativeNotificationInput): bool
   const namedKey = input.sessionId ? (input.namedTitleKey ?? NAMED_TITLE_KEYS[input.kind]) : undefined
   const title = namedKey && input.sessionId ? withSessionLabel(namedKey, input.sessionId) : input.title
 
-  void window.hermesDesktop?.notify({
+  void window.hermesDesktop?.notify?.({
     actions: input.actions,
     activate: input.activate,
     body: input.body,

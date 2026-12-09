@@ -43,6 +43,7 @@ import { $gatewaySwitching } from '@/store/gateway-switch'
 import { $pinnedSessionIds } from '@/store/layout'
 import { setNewSessionTitle } from '@/store/new-session-title'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
+import { markOwnTurn } from '@/store/notify-own-turns'
 import {
   $activeGatewayProfile,
   $gatewaySwapTarget,
@@ -813,6 +814,7 @@ export function useSessionActions({
         // Submit the exact runtime id returned by session.create so this
         // atomic path cannot fall back to a route token (#85590).
         try {
+          markOwnTurn(created.session_id)
           await requestGateway('prompt.submit', { session_id: created.session_id, text })
         } catch (error) {
           // A refused prompt leaves no turn behind, so its bubble and spinner go too.

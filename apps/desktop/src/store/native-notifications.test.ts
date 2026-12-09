@@ -18,6 +18,7 @@ import {
   setNativeNotifyKind
 } from './native-notifications'
 import { __resetNativeNotifyBaselineForTests, markNativeNotifyBaseline } from './notify-baseline'
+import { __resetOwnTurnsForTests, isOwnTurn, markOwnTurn } from './notify-own-turns'
 import { $approvalRequest, APPROVAL_RESPOND_REQUEST_TIMEOUT_MS, clearAllPrompts, setApprovalRequest } from './prompts'
 import { markSessionGone, resetBackgroundPollingGuard } from './runtime-gone'
 import { setActiveSessionId } from './session'
@@ -56,6 +57,7 @@ beforeEach(() => {
   resetBackgroundPollingGuard()
   setWindowState({ focused: false, hidden: true })
   __resetNativeNotifyBaselineForTests()
+  __resetOwnTurnsForTests()
 })
 
 afterEach(() => {
@@ -405,5 +407,69 @@ describe('app sounds mute', () => {
 
   it('leaves OS notification sound alone when not muted', () => {
     expect(fire()).toEqual([undefined, undefined])
+  })
+})
+
+describe('completion notifications for turns started here', () => {
+  it('toasts a turn this window started in another chat, even while focused, and names the chat', () => {
+    const sessionId = freshSession()
+    setWindowState({ focused: true, hidden: false })
+    setActiveSessionId(freshSession())
+    markOwnTurn(sessionId)
+
+    expect(dispatchNativeNotification({ kind: 'turnDone', sessionId, title: 'Hermes finished' })).toBe(true)
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'turnDone', title: `Done — #${sessionId.slice(-6)}` })
+    )
+    expect(isOwnTurn(sessionId)).toBe(false)
+  })
+
+  it('stays quiet for a turn started here when its chat is on screen and focused', () => {
+    const sessionId = freshSession()
+    setWindowState({ focused: true, hidden: false })
+    setActiveSessionId(sessionId)
+    markOwnTurn(sessionId)
+
+    expect(dispatchNativeNotification({ kind: 'turnError', sessionId, title: 'Turn failed' })).toBe(false)
+    expect(notify).not.toHaveBeenCalled()
+    // The turn ended, so the mark is spent even though nothing showed.
+    expect(isOwnTurn(sessionId)).toBe(false)
+  })
+
+  it('toasts a turn started here once the app is in the background, whichever chat is open', () => {
+    const sessionId = freshSession()
+    setActiveSessionId(freshSession())
+    markOwnTurn(sessionId)
+
+    expect(dispatchNativeNotification({ kind: 'turnError', sessionId, title: 'Turn failed' })).toBe(true)
+  })
+
+  it('does not toast a gateway turn in a chat that is not open', () => {
+    const sessionId = freshSession()
+    setActiveSessionId(freshSession())
+
+    expect(dispatchNativeNotification({ kind: 'turnDone', sessionId, title: 'Hermes finished' })).toBe(false)
+  })
+
+  it('respects the turn-done toggle for turns started here', () => {
+    const sessionId = freshSession()
+    setActiveSessionId(freshSession())
+    markOwnTurn(sessionId)
+    setNativeNotifyKind('turnDone', false)
+
+    expect(dispatchNativeNotification({ kind: 'turnDone', sessionId, title: 'Hermes finished' })).toBe(false)
+  })
+
+  it('toasts a finished background task in another chat while focused', () => {
+    const sessionId = freshSession()
+    setWindowState({ focused: true, hidden: false })
+    setActiveSessionId(freshSession())
+
+    expect(dispatchNativeNotification({ kind: 'backgroundDone', sessionId, title: 'Background task finished' })).toBe(
+      true
+    )
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ title: `Background task finished — #${sessionId.slice(-6)}` })
+    )
   })
 })
