@@ -39,6 +39,9 @@ export interface ChatBarState {
     supportsUltrafast?: boolean
     /** This account's budget for a `…-900k` large-context pick (`capabilities.context_window`). */
     contextWindow?: null | number
+    /** True when the pick can't run right now: its provider isn't signed in / has no usable
+     *  credentials, or the catalog locks the model. Undefined while unknown. */
+    unavailable?: boolean
   }
   tools: { enabled: boolean; label: string; suggestions?: ContextSuggestion[] }
   voice: { enabled: boolean; active: boolean }

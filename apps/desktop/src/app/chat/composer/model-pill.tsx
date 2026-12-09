@@ -40,12 +40,17 @@ const NO_FALLBACK = atom<FallbackRoute | null>(null)
 
 /** Live (green) / offline (red) tint for the selected model's NAME only — the menu rows stay plain.
  *  The pill names the model actually answering (a provider fallback included), so a fallback that is
- *  serving reads live. Offline: the gateway socket is down or retrying. Neither while the gateway is
+ *  serving reads live. Offline: the gateway socket is down or retrying, or the pick itself can't run
+ *  (signed-out provider / locked model) and no fallback is answering for it. Neither while the gateway is
  *  still coming up, so a cold start doesn't flash red. No polling: the socket state is pushed. */
 export type ModelPillHealth = 'live' | 'offline' | null
 
-export function modelPillHealth(gatewayState: string, retrying: boolean): ModelPillHealth {
+export function modelPillHealth(gatewayState: string, retrying: boolean, pickUnavailable = false): ModelPillHealth {
   if (retrying || gatewayState === 'closed' || gatewayState === 'error') {
+    return 'offline'
+  }
+
+  if (pickUnavailable && gatewayState === 'open') {
     return 'offline'
   }
 
@@ -105,7 +110,7 @@ export function ModelPill({
   const autoDetail = autoModelOn && runtimeId ? autoModelDetails[runtimeId] : undefined
   const gatewayState = useStore($gatewayState)
   const gatewayRetrying = useStore($gatewayRetrying)
-  const health = modelPillHealth(gatewayState, gatewayRetrying)
+  const health = modelPillHealth(gatewayState, gatewayRetrying, Boolean(model.unavailable) && !fallbackRoute)
   const [open, setOpen] = useState(false)
   const restoreSelection = useRef<(() => void) | null>(null)
   const scope = useComposerScope()

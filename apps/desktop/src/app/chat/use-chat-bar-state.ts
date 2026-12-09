@@ -11,6 +11,7 @@ import {
   modelOptionsQueryKey,
   requestModelOptions
 } from '@/lib/model-options'
+import type { RuntimeCheckSnapshot } from '@/lib/runtime-readiness'
 
 import type { ChatBarState } from './composer/types'
 
@@ -71,7 +72,33 @@ export function useChatBarState({
   const supportsFast = caps ? Boolean(caps.fast) : undefined
   const supportsUltrafast = caps ? Boolean(caps.ultrafast) : undefined
   const contextWindow = caps?.context_window
-  const catalogProviderSlug = findCatalogProvider(modelOptionsQuery.data?.providers ?? [], currentProvider)?.slug
+  const catalogProvider = findCatalogProvider(modelOptionsQuery.data?.providers ?? [], currentProvider)
+  const catalogProviderSlug = catalogProvider?.slug
+  const providerKey = currentProvider.trim()
+
+  // One local credential resolve per picked provider (`setup.runtime_check`: no model call, no
+  // network), so a pick on a signed-out provider reads offline before anything is sent. Cached per
+  // provider; re-checked only when the pick or the connection changes, never polled.
+  const runtimeCheckQuery = useQuery<RuntimeCheckSnapshot>({
+    queryKey: ['composer-provider-runtime-check', modelOptionsProfile || activeGatewayProfile, providerKey],
+    queryFn: () => {
+      const dispatch = requestModelOptionsForOwner ?? gateway?.request.bind(gateway)
+
+      if (!dispatch) {
+        throw new Error('gateway unavailable')
+      }
+
+      return dispatch<RuntimeCheckSnapshot>('setup.runtime_check', { provider: providerKey })
+    },
+    enabled: gatewayOpen && Boolean(providerKey) && Boolean(requestModelOptionsForOwner || gateway),
+    retry: false,
+    staleTime: 60_000
+  })
+
+  const unavailable =
+    catalogProvider?.authenticated === false ||
+    Boolean(currentModel && catalogProvider?.unavailable_models?.includes(currentModel)) ||
+    runtimeCheckQuery.data?.ok === false
 
   return useMemo<ChatBarState>(
     () => ({
@@ -87,7 +114,8 @@ export function useChatBarState({
         reasoningMenuContent,
         supportsFast,
         supportsReasoning,
-        supportsUltrafast
+        supportsUltrafast,
+        unavailable
       },
       tools: {
         enabled: true,
@@ -111,7 +139,8 @@ export function useChatBarState({
       reasoningMenuContent,
       supportsFast,
       supportsReasoning,
-      supportsUltrafast
+      supportsUltrafast,
+      unavailable
     ]
   )
 }

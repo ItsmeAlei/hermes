@@ -264,6 +264,31 @@ describe('ModelPill provider fallback', () => {
     act(() => $gatewayRetrying.set(true))
     expect(name().dataset.health).toBe('offline')
   })
+
+  it('turns red as soon as the pick itself is unavailable, unless a fallback is answering for it', () => {
+    setGatewayState('open')
+    const renderUnavailable = (view: SessionView) =>
+      render(
+        <SessionViewProvider value={view}>
+          <ModelPill
+            disabled={false}
+            model={modelState({
+              model: 'ag/gemini-4-neon',
+              modelMenuContent: <div />,
+              provider: 'inferhub',
+              unavailable: true
+            })}
+          />
+        </SessionViewProvider>
+      )
+
+    renderUnavailable(fallbackView(null))
+    expect(screen.getByTestId('model-pill-name').dataset.health).toBe('offline')
+    cleanup()
+
+    renderUnavailable(fallbackView({ model: 'deepseek-v4-flash', provider: 'deepseek' }))
+    expect(screen.getByTestId('model-pill-name').dataset.health).toBe('live')
+  })
 })
 
 // #49340: long model names ("DeepSeek V4 Flash · Med") were truncated with a
