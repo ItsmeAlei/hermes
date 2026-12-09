@@ -224,12 +224,48 @@ function cachedScriptPath(hermesHome, cacheKey) {
   return path.join(bootstrapCacheDir(hermesHome), `install-${cacheKey}.${process.platform === 'win32' ? 'ps1' : 'sh'}`)
 }
 
-function downloadInstallScript(ref, destPath) {
+const OFFICIAL_REPOSITORY = 'NousResearch/hermes-agent'
+const GITHUB_ORIGIN_RE =
+  /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i
+
+/**
+ * The GitHub repository an existing checkout updates from: its `origin`, read
+ * from .git/config (no git process). A fork repairs from the fork, so the
+ * installer matches the branch it follows; anything else (no checkout, a
+ * non-GitHub origin) keeps the official repository.
+ */
+function installScriptRepository(activeRoot) {
+  let lines: string[] = []
+
+  try {
+    lines = activeRoot ? fs.readFileSync(path.join(activeRoot, '.git', 'config'), 'utf8').split(/\r?\n/) : []
+  } catch {
+    return OFFICIAL_REPOSITORY
+  }
+
+  let inOrigin = false
+
+  for (const line of lines) {
+    const text = line.trim()
+
+    if (text.startsWith('[')) {
+      inOrigin = text === '[remote "origin"]'
+    } else if (inOrigin && text.split('=')[0].trim() === 'url') {
+      const match = GITHUB_ORIGIN_RE.exec(text.slice(text.indexOf('=') + 1).trim())
+
+      return match ? match[1] : OFFICIAL_REPOSITORY
+    }
+  }
+
+  return OFFICIAL_REPOSITORY
+}
+
+function downloadInstallScript(ref, destPath, repository = OFFICIAL_REPOSITORY) {
   // Fetch from GitHub raw at the install ref: the packaged SHA for a fresh
   // install, the branch for an existing checkout or a non-git fallback stamp
   // (never the all-zero placeholder, which is not a real GitHub commit).
   const scriptName = installScriptName()
-  const url = `https://raw.githubusercontent.com/NousResearch/hermes-agent/${ref}/scripts/${scriptName}`
+  const url = `https://raw.githubusercontent.com/${repository}/${ref}/scripts/${scriptName}`
 
   return new Promise((resolve, reject) => {
     fs.mkdirSync(path.dirname(destPath), { recursive: true })
@@ -313,6 +349,7 @@ function downloadInstallScript(ref, destPath) {
 
 async function resolveInstallScript({
   installStamp,
+  activeRoot = null as null | string,
   sourceRepoRoot,
   hermesHome,
   emit,
@@ -342,6 +379,7 @@ async function resolveInstallScript({
     )
   }
 
+  const repository = installScriptRepository(activeRoot)
   const cached = cachedScriptPath(hermesHome, installRef.cacheKey)
   const resolvedCommit = installRef.pinned ? installRef.ref : null
 
@@ -351,11 +389,11 @@ async function resolveInstallScript({
   emit({
     type: 'log',
     line:
-      `[bootstrap] fetching ${installScriptName()} for ${installRef.ref.slice(0, 12)} from GitHub` +
+      `[bootstrap] fetching ${installScriptName()} for ${installRef.ref.slice(0, 12)} from ${repository}` +
       (installRef.pinned ? '' : ' (unpinned branch)')
   })
 
-  await _download(installRef.ref, cached)
+  await _download(installRef.ref, cached, repository)
   emit({ type: 'log', line: `[bootstrap] saved to ${cached}` })
 
   return { path: cached, source: 'download', commit: resolvedCommit, kind: installScriptKind() }
@@ -926,7 +964,14 @@ async function runBootstrap(opts) {
     }
 
     // 1. Resolve the platform installer.
-    const scriptInfo = await resolveInstallScript({ installStamp, sourceRepoRoot, hermesHome, emit, pinCommit })
+    const scriptInfo = await resolveInstallScript({
+      installStamp,
+      activeRoot,
+      sourceRepoRoot,
+      hermesHome,
+      emit,
+      pinCommit
+    })
     abortSignal?.throwIfAborted()
 
     const installerKind = scriptInfo.kind || 'powershell'
@@ -1039,6 +1084,7 @@ export {
   cleanInstallerLogLine,
   hasExistingGitCheckout,
   installRefForStamp,
+  installScriptRepository,
   isPinnedCommit,
   // Exposed for testability
   parseStageResult,

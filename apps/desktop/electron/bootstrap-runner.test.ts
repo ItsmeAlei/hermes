@@ -12,6 +12,7 @@ import {
   cleanInstallerLogLine,
   hasExistingGitCheckout,
   installRefForStamp,
+  installScriptRepository,
   isPinnedCommit,
   resolveInstallScript,
   resolveMarkerPinnedCommit,
@@ -215,6 +216,64 @@ test('resolveInstallScript refreshes the live branch for an existing checkout', 
     assert.equal(result.commit, null)
     assert.equal(result.path, cached)
     assert.equal(fs.readFileSync(cached, 'utf8'), 'fresh branch installer\n')
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('installScriptRepository follows a GitHub origin and keeps the official repo otherwise', () => {
+  const home = mkTmpHome()
+
+  try {
+    const root = path.join(home, 'hermes-agent')
+    assert.equal(installScriptRepository(root), 'NousResearch/hermes-agent')
+    assert.equal(installScriptRepository(null), 'NousResearch/hermes-agent')
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true })
+    const write = (url: string) =>
+      fs.writeFileSync(
+        path.join(root, '.git', 'config'),
+        `[remote "upstream"]\n\turl = https://github.com/NousResearch/hermes-agent.git\n[remote "origin"]\r\n\turl = ${url}\r\n`
+      )
+    write('https://github.com/ItsmeAlei/hermes.git')
+    assert.equal(installScriptRepository(root), 'ItsmeAlei/hermes')
+    write('git@github.com:ItsmeAlei/hermes')
+    assert.equal(installScriptRepository(root), 'ItsmeAlei/hermes')
+    write('/srv/mirror/hermes.git')
+    assert.equal(installScriptRepository(root), 'NousResearch/hermes-agent')
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('resolveInstallScript downloads a fork checkout installer from the fork', async () => {
+  const home = mkTmpHome()
+
+  try {
+    const root = path.join(home, 'hermes-agent')
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true })
+    fs.writeFileSync(
+      path.join(root, '.git', 'config'),
+      '[remote "origin"]\n\turl = https://github.com/ItsmeAlei/hermes.git\n'
+    )
+    const calls: string[][] = []
+
+    await resolveInstallScript({
+      installStamp: { commit: 'a'.repeat(40), branch: 'claude/badge-version' },
+      activeRoot: root,
+      sourceRepoRoot: null,
+      hermesHome: home,
+      emit: () => {},
+      pinCommit: false,
+      _download: async (ref, destPath, repository) => {
+        calls.push([ref, repository])
+        fs.mkdirSync(path.dirname(destPath), { recursive: true })
+        fs.writeFileSync(destPath, 'fork installer\n')
+
+        return destPath
+      }
+    })
+
+    assert.deepEqual(calls, [['claude/badge-version', 'ItsmeAlei/hermes']])
   } finally {
     fs.rmSync(home, { recursive: true, force: true })
   }
