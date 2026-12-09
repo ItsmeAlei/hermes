@@ -650,6 +650,10 @@ describe('ChatSidebar Active section', () => {
     const activeLabel = screen.getByText(en.sidebar.projects.activeLabel)
     const sessionsLabel = screen.getByText('Sessions')
 
+    // Only the Active header carries the green-outline hook.
+    expect(activeLabel.closest('[data-sidebar-active-section]')).toBeTruthy()
+    expect(sessionsLabel.closest('[data-sidebar-active-section]')).toBeNull()
+
     expect(activeLabel.compareDocumentPosition(sessionsLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getAllByText('Tile one')).toHaveLength(1)
     expect(

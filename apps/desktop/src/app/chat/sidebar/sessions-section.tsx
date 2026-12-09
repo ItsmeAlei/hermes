@@ -78,8 +78,9 @@ function SidebarSectionHeader({
 
   const labelBody = (
     <>
-      {icon}
       <SidebarPanelLabel>{label}</SidebarPanelLabel>
+      {/* The platform logo (Telegram, Discord…) trails the label. */}
+      {icon && <span className="flex shrink-0 items-center">{icon}</span>}
       {meta && <SidebarSectionMeta>{meta}</SidebarSectionMeta>}
     </>
   )
@@ -171,6 +172,9 @@ interface SidebarSessionsSectionProps {
   activeProjectId?: null | string
   labelMeta?: React.ReactNode
   labelIcon?: React.ReactNode
+  // The Active section (sessions running right now): tags the group so
+  // styles.css can outline its header in green.
+  activeList?: boolean
   // When false the section header is static (no caret/toggle) and always open.
   collapsible?: boolean
   sortable?: boolean
@@ -246,6 +250,7 @@ export function SidebarSessionsSection({
   activeProjectId,
   labelMeta,
   labelIcon,
+  activeList = false,
   collapsible = true,
   sortable = false,
   manualOrderIds,
@@ -639,7 +644,11 @@ export function SidebarSessionsSection({
   const resolvedContentClassName = cn(contentClassName, flatVirtualized && 'overflow-visible')
 
   return (
-    <SidebarGroup className={cn(rootClassName, DROP_TARGET_RING)} {...sessionDropTargetProps(pinned, projectList)}>
+    <SidebarGroup
+      className={cn(rootClassName, DROP_TARGET_RING)}
+      data-sidebar-active-section={activeList ? '' : undefined}
+      {...sessionDropTargetProps(pinned, projectList)}
+    >
       <SidebarSectionHeader
         action={headerAction}
         collapsible={collapsible}

@@ -1797,6 +1797,7 @@ export function ChatSidebar({
 
             {activeSessions.length > 0 && (
               <SidebarSessionsSection
+                activeList
                 activeSessionId={activeSidebarSessionId}
                 card={cardRows}
                 collapsible={false}

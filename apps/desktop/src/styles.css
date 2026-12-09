@@ -1496,16 +1496,24 @@
     var(--dt-sidebar-bg, var(--sidebar));
 }
 
-/* The open session's status dot wears the same green as its ring. Amber
-   (needs-input) keeps its colour: it's the one "act now" cue. Idle paints its
-   project colour inline, hence the !important on fills. */
-[data-current-session] [data-session-dot]:not([data-dot-state='needs-input']) {
+/* Sidebar status dots are a plain working/idle light: green with a soft glow
+   while the session's turn runs (working, stalled, delegating, background
+   work), grey otherwise. Amber (needs-input) keeps its colour: it's the one
+   "act now" cue. Idle paints its project colour inline, hence the !important. */
+[data-slot='sidebar']
+  [data-session-dot]:is(
+    [data-dot-state='working'],
+    [data-dot-state='stalled'],
+    [data-dot-state='delegating'],
+    [data-dot-state='background']
+  ) {
   border-color: var(--portal-status-online, var(--ui-green));
+  background-color: var(--portal-status-online, var(--ui-green)) !important;
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--portal-status-online, var(--ui-green)) 70%, transparent);
 }
 
-[data-current-session]
-  [data-session-dot]:is([data-dot-state='working'], [data-dot-state='unread'], [data-dot-state='idle']) {
-  background-color: var(--portal-status-online, var(--ui-green)) !important;
+[data-slot='sidebar'] [data-session-dot]:is([data-dot-state='idle'], [data-dot-state='unread']) {
+  background-color: var(--ui-text-quaternary) !important;
 }
 
 /* HUD composer — same travelling arc as a working sidebar row, 2px and pill-
@@ -4662,21 +4670,21 @@ html[data-hermes-desktop-host='browser'] [data-remote-screen-cursor] {
   color: var(--err-ink);
 }
 
-/* Sidebar section headers (Pinned, Projects, Active, Sessions…): the label
+/* The Active section's header (sessions running right now): the label
    keeps its colour and gets a thin success-green outline, drawn behind the
    fill (paint-order) so the letters stay crisp at this size, plus a faint
    green halo. The checkered marker gets the same outline as a ring. */
-[data-slot='sidebar'] [data-slot='panel-label'] {
+[data-sidebar-active-section] [data-slot='panel-label'] {
   --section-outline: var(--portal-status-online, var(--ui-green));
 }
 
-[data-slot='sidebar'] [data-slot='panel-label'] > .truncate {
+[data-sidebar-active-section] [data-slot='panel-label'] > .truncate {
   -webkit-text-stroke: 2px var(--section-outline);
   paint-order: stroke fill;
   text-shadow: 0 0 4px color-mix(in srgb, var(--section-outline) 55%, transparent);
 }
 
-[data-slot='sidebar'] [data-slot='panel-label'] > .dither {
+[data-sidebar-active-section] [data-slot='panel-label'] > .dither {
   box-shadow:
     0 0 0 1px var(--section-outline),
     0 0 4px color-mix(in srgb, var(--section-outline) 55%, transparent);
