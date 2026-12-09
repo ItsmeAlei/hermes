@@ -41,7 +41,15 @@ import { recordIaAction } from '@/store/ia-metrics'
 import { $interfaceMode, type InterfaceMode } from '@/store/interface-mode'
 import { $activeGatewayProfile, defaultAgentDisplayName } from '@/store/profile'
 import { $projectOwnerBySessionId, $projects } from '@/store/projects'
-import { $activeSessionId, $freshDraftReady, $messages, knownSessionOwner, ownerLookupSessionRows, sessionPinId } from '@/store/session'
+import {
+  $activeSessionId,
+  $freshDraftReady,
+  $messages,
+  knownSessionOwner,
+  ownerLookupSessionRows,
+  sessionMatchesStoredId,
+  sessionPinId
+} from '@/store/session'
 import { $sessionColorById, $sessionColorOverrides, sessionColorFor } from '@/store/session-color'
 import { $sessionDotStateById, hasLiveTurn, type SessionDotState } from '@/store/session-dot-state'
 import { $focusedSessionIsTile, $focusedTreePaneId } from '@/store/session-focus'
@@ -904,7 +912,8 @@ function useFocusedOwner(activeSessionId: string | null) {
   const connection = owner && typeof owner === 'object' ? owner.connectionId : activeScope.connectionId
 
   return (row: SessionInfo) =>
-    row.id === activeSessionId &&
+    activeSessionId != null &&
+    sessionMatchesStoredId(row, activeSessionId) &&
     (row.profile || 'default') === profile &&
     (row.connection_id || activeScope.connectionId) === connection
 }

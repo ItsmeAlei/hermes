@@ -28,7 +28,7 @@ import {
   toggleWorkspaceNodeCollapsed
 } from '@/store/layout'
 import type { AgentProfileRoute } from '@/store/profile'
-import { sessionPinId } from '@/store/session'
+import { sessionMatchesStoredId, sessionPinId } from '@/store/session'
 import { $sessionDotStateById, hasLiveTurn } from '@/store/session-dot-state'
 
 import { SIDEBAR_FOCUS_VISIBLE, SidebarDateDivider, SidebarSectionMeta } from './chrome'
@@ -294,7 +294,8 @@ export function SidebarSessionsSection({
         branchStem,
         card,
         isPinned: pinned,
-        isSelected: session.id === activeSessionId,
+        // Lineage-aware: compression rotates the open chat's id, and the row may carry the tip or the root.
+        isSelected: activeSessionId != null && sessionMatchesStoredId(session, activeSessionId),
         onArchive: () => onArchiveSession(session.id, session),
         onBranch: onBranchSession ? () => onBranchSession(session.id, session.profile, session) : undefined,
         onDelete: () => onDeleteSession(session.id, session),

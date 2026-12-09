@@ -10,7 +10,7 @@ import { useI18n } from '@/i18n'
 import { type SidebarListRow } from '@/lib/session-date-groups'
 import { sessionBucketLabel } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { sessionPinId } from '@/store/session'
+import { sessionMatchesStoredId, sessionPinId } from '@/store/session'
 import { $sessionListDensity } from '@/store/session-list-density'
 
 import { SidebarDateDivider } from './chrome'
@@ -165,7 +165,8 @@ export const VirtualSessionList: FC<VirtualSessionListProps> = ({
       branchStem,
       card,
       isPinned: pinned,
-      isSelected: session.id === activeSessionId,
+      // Lineage-aware: compression rotates the open chat's id, and the row may carry the tip or the root.
+      isSelected: activeSessionId != null && sessionMatchesStoredId(session, activeSessionId),
       onArchive: () => onArchiveSession(session.id, session),
       onBranch: onBranchSession ? () => onBranchSession(session.id, session.profile, session) : undefined,
       onDelete: () => onDeleteSession(session.id, session),
