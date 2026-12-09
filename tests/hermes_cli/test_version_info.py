@@ -20,6 +20,11 @@ def setup_function():
     _reset_version_info_cache()
 
 
+# These build real git repos; git resolves the release through pm's payload-manifest probe,
+# which reads a ``manifest.json`` beside the tree (the home_io guard would refuse that read).
+pytestmark = pytest.mark.allow_real_home_io
+
+
 def test_derived_version_shows_plus_question_for_dirty_unknown_distance():
     assert _derived_version("0.19.0", None, dirty=True) == "0.19.0+?"
     assert _derived_version("0.19.0", None, dirty=False) == "0.19.0"
@@ -32,10 +37,29 @@ def test_display_version_names_the_distance_without_the_commit():
     beside them where there is room (`hermes --version` keeps `.g<sha>`)."""
     ahead = VersionInfo("0.21.5", "0.21.5+1913.gf83a9e9", 1913, "f83a9e9" + "0" * 33, "main", "git")
     assert ahead.display_version == "0.21.5+1913"
-    assert VersionInfo("0.21.5", "0.21.5", 0, None, None, "git").display_version == "0.21.5"
+    # Held on its release, with no live distance to read: +0 says exactly that.
+    assert VersionInfo("0.21.5", "0.21.5", 0, None, None, "git").display_version == "0.21.5+0"
 
 
-def test_display_version_keeps_tagless_stamp_identity(tmp_path, monkeypatch):
+def test_display_version_is_a_release_plus_number_never_a_sha():
+    """A label names the release and how far past it — never 40 hex characters."""
+    on_tag = VersionInfo("1.0.0", "1.0.0+0.g386e9b8", 0, "386e9b8" + "0" * 33, "main", "git")
+    ahead_one = VersionInfo("1.0.1", "1.0.1+1.g8421f31", 1, "8421f31" + "0" * 33, "main", "git")
+    assert on_tag.display_version == "1.0.0+0"
+    assert ahead_one.display_version == "1.0.1+1"
+
+
+def test_display_version_reduces_a_tagless_checkout_to_a_plus_zero():
+    """No release to be past: the sha must still not reach the label."""
+    tagless = VersionInfo("unknown", "git.386e9b8", None, "386e9b8" + "0" * 33, "main", "git")
+    dirty_tagless = VersionInfo("unknown", "git.386e9b8.dirty", None, "386e9b8" + "0" * 33, "main", "git", True)
+    assert tagless.display_version == "+0"
+    assert dirty_tagless.display_version == "+0"
+
+
+def test_display_version_reduces_a_tagless_stamp_identity(tmp_path, monkeypatch):
+    """A tagless checkout keeps an identity (not ``unknown``), but the label
+    still carries no sha: there is no release to be past, so it reads ``+0``."""
     stamp = {
         "commit": "a" * 40,
         "baseVersion": "unknown",
@@ -51,7 +75,8 @@ def test_display_version_keeps_tagless_stamp_identity(tmp_path, monkeypatch):
     info = get_version_info()
 
     assert info.base_version == "unknown"
-    assert info.display_version == stamp["displayVersion"]
+    assert info.derived_version == stamp["displayVersion"]
+    assert info.display_version == "+0"
     assert info.commit == stamp["commit"]
 
 

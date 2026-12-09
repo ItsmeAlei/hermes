@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { sameVersionLine, shortVersion } from './version-label'
+import { releaseOnly, sameVersionLine, shortVersion } from './version-label'
 
 describe('shortVersion', () => {
   it('keeps the distance past the release and drops the commit', (): void => {
@@ -8,6 +8,31 @@ describe('shortVersion', () => {
     expect(shortVersion('v0.21.5+1913.gf83a9e9.dirty')).toBe('0.21.5+1913')
     expect(shortVersion('0.21.5+1913')).toBe('0.21.5+1913')
     expect(shortVersion('0.21.5')).toBe('0.21.5')
+  })
+
+  it('says `+0`, never a sha, when the build sits on its own release', (): void => {
+    expect(shortVersion('1.0.0+0.g386e9b8')).toBe('1.0.0+0')
+    expect(shortVersion('1.0.0+0.g386e9b8.dirty')).toBe('1.0.0+0')
+    expect(shortVersion('1.0.0')).toBe('1.0.0')
+  })
+
+  it('has no label that is a bare sha', (): void => {
+    expect(shortVersion('v1.0.1+1.g8421f31')).toBe('1.0.1+1')
+    expect(shortVersion('git.386e9b8')).toBe('+0')
+    expect(shortVersion('git.386e9b8.dirty')).toBe('+0')
+  })
+})
+
+describe('releaseOnly', () => {
+  it('drops everything past the release for the badge', (): void => {
+    expect(releaseOnly('1.0.1+0.g386e9b8')).toBe('1.0.1')
+    expect(releaseOnly('v1.0.1+2.g8421f31.dirty')).toBe('1.0.1')
+    expect(releaseOnly('1.0.1+0')).toBe('1.0.1')
+    expect(releaseOnly('1.0.1')).toBe('1.0.1')
+  })
+
+  it('keeps `+0` when there is no release in front of it', (): void => {
+    expect(releaseOnly('git.386e9b8')).toBe('+0')
   })
 })
 

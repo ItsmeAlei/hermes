@@ -80,6 +80,12 @@ function stampIdentity(stamp: Readonly<InstallStamp>, fallbackBase: string): str
     return `git.${sha}${dirty}`
   }
 
+  // The fallback base is the live backend version, which already carries its own
+  // `+<n>`; appending a second distance would read `1.0.1+0+0`.
+  if (/\+/.test(base)) {
+    return `${base}.g${sha}${dirty}`
+  }
+
   const distance = stamp.distance ?? (stamp.commitDate ? 1 : 0)
 
   return `${base}+${distance}.g${sha}${dirty}`

@@ -54,7 +54,7 @@ describe('resolveVersionStatus', () => {
     expect(client({ version: 'unknown', sha: 'abc1234' }).unknown).toBe(false)
     expect(client({ version: 'unknown' }).unknown).toBe(true)
     expect(backend({ version: 'unknown', sha: 'abc1234' }).unknown).toBe(true)
-    expect(client({ version: 'git.abc1234' }).label).toBe('vgit.abc1234')
+    expect(client({ version: 'git.abc1234' }).label).toBe('v+0')
   })
 
   it('drops the diff while an apply is in flight', () => {

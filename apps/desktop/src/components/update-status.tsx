@@ -216,7 +216,8 @@ function backendTrackLabel(
   const channel = status.channel?.trim()
   const branch = status.branch?.trim()
   const rawVersion = includeVersion ? status.sourceVersion?.trim().replace(/^v/, '') : ''
-  const version = rawVersion ? `v${rawVersion}` : null
+  // A source checkout can name itself `git.<sha>`; the label form is `+0`.
+  const version = rawVersion ? `v${shortVersion(rawVersion)}` : null
 
   if (channel) {
     const label = channelDisplayLabel(channel, u)

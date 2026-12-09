@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openSession } from '@/app/open-session'
 import { ConfirmHost } from '@/components/confirm-host'
 import { $narrowViewport } from '@/components/pane-shell/tree/store'
+import type * as PaneTreeStore from '@/components/pane-shell/tree/store'
 import type { SessionInfo } from '@/hermes'
 import { $confirmRequest } from '@/store/confirm'
+import { $pinnedSessionIds } from '@/store/layout'
 import { notify } from '@/store/notifications'
 import {
   $portalAgentProjects,
@@ -20,7 +22,7 @@ import {
 import type * as PortalProjectsSync from '@/store/portal-projects-sync'
 import { moveSessionToPortalProjectSynced, restorePortalSessionMembershipSynced } from '@/store/portal-projects-sync'
 import { refreshProjectTree } from '@/store/projects'
-import { $selectedStoredSessionId } from '@/store/session'
+import { $selectedStoredSessionId, $sessions } from '@/store/session'
 import { $sessionTiles } from '@/store/session-states'
 import { $shellChoice } from '@/store/shell-variant'
 
@@ -45,7 +47,8 @@ afterEach(() => {
 // a broken asChild composition on the kebab trigger fails here — the menu
 // must still open on click.
 
-vi.mock('@/components/pane-shell/tree/store', () => {
+vi.mock('@/components/pane-shell/tree/store', async importOriginal => {
+  const actual = await importOriginal<typeof PaneTreeStore>()
   const listeners = new Set<(value: boolean) => void>()
   const narrowViewport = {
     value: false,
@@ -66,6 +69,7 @@ vi.mock('@/components/pane-shell/tree/store', () => {
   }
 
   return {
+    ...actual,
     $narrowViewport: narrowViewport,
     closeAllTreeTabs: vi.fn(),
     closeOtherTreeTabs: vi.fn(),
@@ -107,6 +111,8 @@ vi.mock('@/i18n', () => ({
           copyId: 'Copy ID',
           copyIdFailed: 'Failed to copy ID',
           deleteDesc: (title: string) => `Delete ${title}?`,
+          deletePinnedDesc: (title: string) => `Delete ${title} and unpin it?`,
+          deletePinnedTitle: 'Delete pinned session?',
           deleteTitle: 'Delete chat?',
           deleting: 'Deleting…',
           deleted: 'Session deleted',
@@ -437,6 +443,75 @@ describe('SessionActionsMenu', () => {
     // also drains the async run() update inside act().
     expect(await screen.findByText('Session deleted')).toBeTruthy()
     expect(onDelete).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns that a PINNED session is also unpinned, and unpins before deleting', async () => {
+    const onDelete = vi.fn()
+    const owned = {
+      id: 's-pin',
+      profile: 'default',
+      title: 'Pinned chat',
+      updated_at: '2026-01-01T00:00:00Z'
+    } as unknown as SessionInfo
+    $sessions.set([owned])
+    $pinnedSessionIds.set(['s-pin'])
+
+    render(
+      <>
+        <SessionActionsMenu onDelete={onDelete} sessionId="s-pin" title="Pinned chat">
+          <button aria-label="Session actions" type="button">
+            ⋮
+          </button>
+        </SessionActionsMenu>
+        <ConfirmHost />
+      </>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Session actions' })
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(trigger)
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: /delete/i }))
+
+    // Pinned wording: delete is allowed, but the dialog says the pin goes too.
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('Delete pinned session?')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Session deleted')).toBeTruthy()
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    // Unpinned first so the Pinned section converges instead of keeping a ghost row.
+    expect($pinnedSessionIds.get()).not.toContain('s-pin')
+  })
+
+  it('uses the plain wording and leaves the pins alone for an unpinned session', async () => {
+    const onDelete = vi.fn()
+    $pinnedSessionIds.set(['someone-else'])
+
+    render(
+      <>
+        <SessionActionsMenu onDelete={onDelete} sessionId="s1" title="My session">
+          <button aria-label="Session actions" type="button">
+            ⋮
+          </button>
+        </SessionActionsMenu>
+        <ConfirmHost />
+      </>
+    )
+
+    const trigger = screen.getByRole('button', { name: 'Session actions' })
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(trigger)
+    fireEvent.click(await screen.findByRole('menuitem', { name: /delete/i }))
+
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('Delete chat?')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Session deleted')).toBeTruthy()
+    expect($pinnedSessionIds.get()).toContain('someone-else')
   })
 
   it('disables the delete item when no onDelete is provided', async () => {

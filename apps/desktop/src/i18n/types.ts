@@ -3035,6 +3035,9 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       untitledPlaceholder: string
       deleteTitle: string
       deleteDesc: (title: string) => string
+      /** Pinned variant: same delete, worded as also unpinning. */
+      deletePinnedTitle: string
+      deletePinnedDesc: (title: string) => string
       deleting: string
       deleted: string
       untitledChat: (id: string) => string

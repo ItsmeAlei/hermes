@@ -3451,6 +3451,8 @@ export const en: Translations = {
       renameTitle: 'Rename session',
       renameDesc: 'Leave empty to clear.',
       untitledPlaceholder: 'Untitled session',
+      deletePinnedTitle: 'Delete pinned session?',
+      deletePinnedDesc: title => `This will permanently delete “${title}” and unpin it. This cannot be undone.`,
       deleteTitle: 'Delete session?',
       deleteDesc: title => `This will permanently delete “${title}”. This cannot be undone.`,
       deleting: 'Deleting…',

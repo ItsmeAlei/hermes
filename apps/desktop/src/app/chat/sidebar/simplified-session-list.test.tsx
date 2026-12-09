@@ -29,7 +29,12 @@ const noop = () => {}
 // A real picker value (the row menu's Appearance submenu writes PROFILE_SWATCHES).
 const SWATCH = PROFILE_SWATCHES[0]
 
-function mount(sessions: SessionInfo[], activeSessionId: null | string = null, branchTags?: PortalWorktreeTags) {
+function mount(
+  sessions: SessionInfo[],
+  activeSessionId: null | string = null,
+  branchTags?: PortalWorktreeTags,
+  onDeleteSession: (id: string, session?: SessionInfo) => void = noop
+) {
   return render(
     <MemoryRouter>
       <StableNavigateProvider>
@@ -40,7 +45,7 @@ function mount(sessions: SessionInfo[], activeSessionId: null | string = null, b
             branchTags={branchTags}
             onArchiveSession={noop}
             onBranchSession={noop}
-            onDeleteSession={noop}
+            onDeleteSession={onDeleteSession}
             onResumeSession={noop}
             onUpdate={noop}
             pinnedIds={new Set()}
@@ -865,8 +870,7 @@ describe('active running indicators (HADESK-284)', () => {
   })
 })
 
-describe('the full-title tooltip on truncated chat rows', () => {
-  afterEach(() => {
+describe('the full-title tooltip on truncated chat rows', () => {  afterEach(() => {
     vi.useRealTimers()
   })
 
@@ -1038,9 +1042,62 @@ describe('branched chat markers (HADESK-585)', () => {
     const branchRow = container.querySelector('[data-branch-row="true"]')!
 
     expect(branchRow.querySelector('[data-slot="branch-arrow"]')).toBeTruthy()
+
     expect(branchRow.querySelector('.portal-session-row')?.getAttribute('aria-current')).toBe('page')
     expect(
       screen.getByRole('button', { name: 'Make day 2 a beach day, branch of Plan a long weekend in Lisbon' })
     ).toBeTruthy()
+  })
+})
+
+describe('deleting the focused chat from the keyboard', () => {
+  const chat = () => makeCwdSession('/repo', { id: 'chat-one', title: 'Plan a long weekend in Lisbon' })
+
+  const press = (row: HTMLElement, target: HTMLElement = row, init: Record<string, unknown> = {}) =>
+    fireEvent.keyDown(target, { key: 'Delete', ...init })
+
+  const rowEl = () =>
+    screen.getByRole('button', { name: 'Plan a long weekend in Lisbon' }).closest<HTMLElement>('.portal-session-row')!
+
+  it('deletes the row on Delete', () => {
+    const onDelete = vi.fn()
+
+    mount([chat()], null, undefined, onDelete)
+    press(rowEl())
+
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    expect(onDelete.mock.calls[0]?.[0]).toBe('chat-one')
+  })
+
+  it('also deletes on Mac Backspace', () => {
+    const onDelete = vi.fn()
+
+    mount([chat()], null, undefined, onDelete)
+    press(rowEl(), rowEl(), { key: 'Backspace' })
+
+    expect(onDelete).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Delete to a text control inside the row', () => {
+    const onDelete = vi.fn()
+
+    mount([chat()], null, undefined, onDelete)
+
+    const input = document.createElement('input')
+
+    rowEl().append(input)
+    press(rowEl(), input)
+
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('lets a chord keep its own meaning', () => {
+    const onDelete = vi.fn()
+
+    mount([chat()], null, undefined, onDelete)
+    press(rowEl(), rowEl(), { metaKey: true })
+    press(rowEl(), rowEl(), { shiftKey: true })
+
+    expect(onDelete).not.toHaveBeenCalled()
   })
 })

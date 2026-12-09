@@ -40,7 +40,9 @@ def write_source_stamp(root: Path, *, adopted: bool = False) -> dict | None:
         "distribution": None,
         "updateMechanism": "self",
         "baseVersion": info.base_version,
-        "displayVersion": info.derived_version,
+        # The stamp is read on the startup-banner and status API paths, so it
+        # carries the label form (``<release>+<n>``), not ``.g<sha>``.
+        "displayVersion": info.display_version,
         "distance": info.distance,
         "payload": "bootstrap",
         "tag": None,

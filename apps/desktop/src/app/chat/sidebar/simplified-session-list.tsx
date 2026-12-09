@@ -468,6 +468,18 @@ interface SessionRowProps extends Omit<
 
 const MOVE_STEP: Record<string, -1 | 1> = { ArrowUp: -1, ArrowDown: 1 }
 
+/** Keys that mean "delete the selected chat" on a focused row: Delete, plus Mac's ⌫. */
+const DELETE_KEYS = new Set(['Delete', 'Backspace'])
+
+/** Text controls keep their own Delete/Backspace (caret editing), so the row stands down. */
+function keyTargetEditsText(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
 /** Room a chat's … menu needs beside its button: English's ~224px menu, longer locales' labels,
  *  the 6px offset and the viewport's edge, as the machine row's dropdown budgets it. */
 const ROW_MENU_ROOM_PX = 320
@@ -656,18 +668,30 @@ function StoredSessionRow({
         activateSessionRow({ event, navigate, onResumeSession: props.onResumeSession, row, surface })
       }
       // Alt+Up/Down moves the row a place, the keyboard's way to the order a drag makes.
-      onKeyDown={
-        onMove &&
-        ((event: KeyboardEvent<HTMLElement>) => {
-          const step = MOVE_STEP[event.key]
+      // Delete (or Mac ⌫) on a focused row deletes that chat, leaving text controls their own key.
+      onKeyDown={(event: KeyboardEvent<HTMLElement>) => {
+        const step = MOVE_STEP[event.key]
 
-          if (step && event.altKey) {
-            event.preventDefault()
-            event.stopPropagation()
-            onMove(step)
-          }
-        })
-      }
+        if (step && event.altKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          onMove?.(step)
+
+          return
+        }
+
+        if (!DELETE_KEYS.has(event.key) || event.altKey || event.metaKey || event.ctrlKey) {
+          return
+        }
+
+        if (event.shiftKey || keyTargetEditsText(event.target)) {
+          return
+        }
+
+        event.preventDefault()
+        event.stopPropagation()
+        actions.onDelete()
+      }}
       onMouseEnter={event => {
         noteSubagentPopoverPointer(event.currentTarget)
 
