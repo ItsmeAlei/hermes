@@ -76,11 +76,13 @@ export function useChatBarState({
   const catalogProviderSlug = catalogProvider?.slug
   const providerKey = currentProvider.trim()
 
-  // One local credential resolve per picked provider (`setup.runtime_check`: no model call, no
-  // network), so a pick on a signed-out provider reads offline before anything is sent. Cached per
-  // provider; re-checked only when the pick or the connection changes, never polled.
+  // One live check per picked provider (`setup.runtime_check` with `live`): the gateway resolves the
+  // pick's credentials, then asks the provider itself (an authenticated models-list GET: no chat
+  // call, no tokens). Red only on a definite failure (key rejected, unreachable, server error) —
+  // never on a guess; unknown while it runs. Cached per provider, re-checked when the pick changes
+  // or after a minute on the next render, never polled.
   const runtimeCheckQuery = useQuery<RuntimeCheckSnapshot>({
-    queryKey: ['composer-provider-runtime-check', modelOptionsProfile || activeGatewayProfile, providerKey],
+    queryKey: ['composer-provider-live-check', modelOptionsProfile || activeGatewayProfile, providerKey],
     queryFn: () => {
       const dispatch = requestModelOptionsForOwner ?? gateway?.request.bind(gateway)
 
@@ -88,17 +90,21 @@ export function useChatBarState({
         throw new Error('gateway unavailable')
       }
 
-      return dispatch<RuntimeCheckSnapshot>('setup.runtime_check', { provider: providerKey })
+      return dispatch<RuntimeCheckSnapshot>('setup.runtime_check', { live: true, provider: providerKey })
     },
     enabled: gatewayOpen && Boolean(providerKey) && Boolean(requestModelOptionsForOwner || gateway),
     retry: false,
     staleTime: 60_000
   })
 
+  // The catalog's lock list is the provider's own verdict for this account; everything else comes
+  // from the live check. A check that errored (older gateway) leaves the pick uncolored.
   const unavailable =
-    catalogProvider?.authenticated === false ||
     Boolean(currentModel && catalogProvider?.unavailable_models?.includes(currentModel)) ||
     runtimeCheckQuery.data?.ok === false
+
+  const unavailableReason = unavailable ? runtimeCheckQuery.data?.error?.trim() || undefined : undefined
+  const checking = runtimeCheckQuery.isLoading
 
   return useMemo<ChatBarState>(
     () => ({
@@ -106,6 +112,7 @@ export function useChatBarState({
         model: currentModel,
         provider: currentProvider,
         canSwitch: gatewayOpen,
+        checking,
         catalogProviderSlug,
         contextWindow,
         loading: !gatewayOpen || (!currentModel && !currentProvider),
@@ -115,7 +122,8 @@ export function useChatBarState({
         supportsFast,
         supportsReasoning,
         supportsUltrafast,
-        unavailable
+        unavailable,
+        unavailableReason
       },
       tools: {
         enabled: true,
@@ -129,6 +137,7 @@ export function useChatBarState({
     }),
     [
       catalogProviderSlug,
+      checking,
       contextSuggestions,
       contextWindow,
       currentModel,
@@ -140,7 +149,8 @@ export function useChatBarState({
       supportsFast,
       supportsReasoning,
       supportsUltrafast,
-      unavailable
+      unavailable,
+      unavailableReason
     ]
   )
 }

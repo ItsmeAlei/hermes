@@ -41,17 +41,26 @@ const NO_FALLBACK = atom<FallbackRoute | null>(null)
 /** Live (green) / offline (red) tint for the selected model's NAME only — the menu rows stay plain.
  *  The pill names the model actually answering (a provider fallback included), so a fallback that is
  *  serving reads live. Offline: the gateway socket is down or retrying, or the pick itself can't run
- *  (signed-out provider / locked model) and no fallback is answering for it. Neither while the gateway is
+ *  (the live provider check failed, or the model is locked) and no fallback is answering for it.
+ *  Uncolored while that check runs, so a pick is never called live or dead on a guess. Neither while the gateway is
  *  still coming up, so a cold start doesn't flash red. No polling: the socket state is pushed. */
 export type ModelPillHealth = 'live' | 'offline' | null
 
-export function modelPillHealth(gatewayState: string, retrying: boolean, pickUnavailable = false): ModelPillHealth {
+export function modelPillHealth(
+  gatewayState: string,
+  retrying: boolean,
+  pick: { checking?: boolean; unavailable?: boolean } = {}
+): ModelPillHealth {
   if (retrying || gatewayState === 'closed' || gatewayState === 'error') {
     return 'offline'
   }
 
-  if (pickUnavailable && gatewayState === 'open') {
+  if (gatewayState === 'open' && pick.unavailable) {
     return 'offline'
+  }
+
+  if (pick.checking) {
+    return null
   }
 
   return gatewayState === 'open' ? 'live' : null
@@ -110,7 +119,11 @@ export function ModelPill({
   const autoDetail = autoModelOn && runtimeId ? autoModelDetails[runtimeId] : undefined
   const gatewayState = useStore($gatewayState)
   const gatewayRetrying = useStore($gatewayRetrying)
-  const health = modelPillHealth(gatewayState, gatewayRetrying, Boolean(model.unavailable) && !fallbackRoute)
+  const health = modelPillHealth(
+    gatewayState,
+    gatewayRetrying,
+    fallbackRoute ? {} : { checking: model.checking, unavailable: model.unavailable }
+  )
   const [open, setOpen] = useState(false)
   const restoreSelection = useRef<(() => void) | null>(null)
   const scope = useComposerScope()
@@ -223,7 +236,12 @@ export function ModelPill({
     ? `${baseTitle} — ${copy.modelFallbackFor(fallbackRoute.primaryModel || pickedModel || copy.modelNone)}`
     : `${baseTitle}${autoSuffix}`
 
-  const title = pinnedOverride ? `${fallbackTitle} — ${copy.modelPinned}` : fallbackTitle
+  const healthTitle =
+    health === 'offline' && model.unavailableReason && !fallbackRoute
+      ? `${fallbackTitle} — ${model.unavailableReason}`
+      : fallbackTitle
+
+  const title = pinnedOverride ? `${healthTitle} — ${copy.modelPinned}` : healthTitle
 
   if (!model.modelMenuContent) {
     return (

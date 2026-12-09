@@ -289,6 +289,26 @@ describe('ModelPill provider fallback', () => {
     renderUnavailable(fallbackView({ model: 'deepseek-v4-flash', provider: 'deepseek' }))
     expect(screen.getByTestId('model-pill-name').dataset.health).toBe('live')
   })
+
+  it('stays uncolored while the live check for the pick runs, and names the failure once it fails', () => {
+    setGatewayState('open')
+    const renderPick = (pick: Partial<ChatBarState['model']>) =>
+      render(
+        <SessionViewProvider value={fallbackView(null)}>
+          <ModelPill
+            disabled={false}
+            model={modelState({ model: 'ag/gemini-4-neon', modelMenuContent: <div />, provider: 'inferhub', ...pick })}
+          />
+        </SessionViewProvider>
+      )
+
+    renderPick({ checking: true })
+    expect(screen.getByTestId('model-pill-name').dataset.health).toBeUndefined()
+    cleanup()
+
+    renderPick({ unavailable: true, unavailableReason: 'inferhub rejected the API key (HTTP 401).' })
+    expect(screen.getByTestId('model-pill').getAttribute('aria-label')).toMatch(/rejected the API key/)
+  })
 })
 
 // #49340: long model names ("DeepSeek V4 Flash · Med") were truncated with a

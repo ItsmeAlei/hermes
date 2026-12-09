@@ -39,9 +39,13 @@ export interface ChatBarState {
     supportsUltrafast?: boolean
     /** This account's budget for a `…-900k` large-context pick (`capabilities.context_window`). */
     contextWindow?: null | number
-    /** True when the pick can't run right now: its provider isn't signed in / has no usable
-     *  credentials, or the catalog locks the model. Undefined while unknown. */
+    /** True when a live check says the pick can't run right now (provider rejected the key, is
+     *  unreachable or erroring, or the catalog locks the model). False/undefined while unknown. */
     unavailable?: boolean
+    /** The live check's own sentence for `unavailable` (shown in the pill's tooltip). */
+    unavailableReason?: string
+    /** The live check for the current pick is still running: the name stays uncolored. */
+    checking?: boolean
   }
   tools: { enabled: boolean; label: string; suggestions?: ContextSuggestion[] }
   voice: { enabled: boolean; active: boolean }
