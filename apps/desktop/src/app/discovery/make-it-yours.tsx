@@ -9,6 +9,7 @@ import { themeModePick } from '@/store/ia-metrics-contract'
 import { $portalAccent, pickPortalAccent, PORTAL_ACCENTS } from '@/store/portal-accent'
 import { $portalDensity, PORTAL_DENSITIES, setPortalDensity } from '@/store/portal-density'
 import { useTheme } from '@/themes/context'
+import { PORTAL_SKIN_NAME } from '@/themes/presets'
 
 import {
   $artworkChoice,
@@ -38,8 +39,9 @@ export function MakeItYours() {
     comfortable: t.settings.appearance.sessionDensityComfortable,
     compact: t.settings.appearance.sessionDensityCompact
   }
-  const { defaultThemeName, mode, renderedMode, setMode, themeName } = useTheme()
-  const ownsArtwork = themeName === defaultThemeName
+  const { mode, renderedMode, setMode, themeName } = useTheme()
+  // The artwork paints only under the Portal skin (portal-artwork.css skips custom skins).
+  const ownsArtwork = themeName === PORTAL_SKIN_NAME
   const accent = useStore($portalAccent)
   const density = useStore($portalDensity)
   const choice = useStore($artworkChoice)

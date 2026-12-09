@@ -32,8 +32,9 @@ afterEach(() => {
   seen = null
 })
 
-it('leaves the default Portal skin without a custom-skin switch', () => {
+it('leaves a picked Portal skin without a custom-skin switch', () => {
   mount()
+  act(() => seen?.setTheme('portal'))
 
   expect(seen?.themeName).toBe('portal')
   expect(window.document.documentElement.dataset.hermesTheme).toBe('portal')
@@ -62,6 +63,7 @@ it('marks every non-Portal skin, both modes, and clears it when Portal returns',
 
 it('follows a highlight preview and restores the committed skin on clear', () => {
   mount()
+  act(() => seen?.setTheme('portal'))
 
   act(() => seen?.previewTheme('nous', 'dark'))
   expect(window.document.documentElement.dataset.customSkin).toBe('')
@@ -86,6 +88,10 @@ it('hides the Portal artwork gallery when a non-Portal skin is active', async ()
     </ThemeProvider>
   )
 
+  // Noir is the default skin and paints no artwork.
+  expect(container.querySelector('.discovery-artworks')).toBeNull()
+
+  act(() => seen?.setTheme('portal'))
   expect(container.querySelector('.discovery-artworks')).not.toBeNull()
 
   act(() => seen?.setTheme('noir'))

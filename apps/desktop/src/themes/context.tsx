@@ -212,9 +212,14 @@ function paletteFor(seed: DesktopTheme, mode: 'light' | 'dark'): DesktopThemeCol
 
 // A backend skin named `default`/`mono`/… keeps the desktop's own palette
 // (never shadowed — see ingestBackendSkin), but its customCSS is carried
-// separately in $backendCustomCSS. The seed's own customCSS (non-built-in
-// backend skins) wins when both exist.
-const customCSSOf = (seed: DesktopTheme): string | undefined => seed.customCSS ?? $backendCustomCSS.get()[seed.name]
+// separately in $backendCustomCSS. A built-in's own customCSS (Noir's black
+// window canvas) paints first and the user's rules layer on top, so the
+// default skin carrying CSS never swallows a stock `default` skin's rules.
+const customCSSOf = (seed: DesktopTheme): string | undefined => {
+  const user = $backendCustomCSS.get()[seed.name]
+
+  return seed.customCSS && user ? `${seed.customCSS}\n${user}` : (seed.customCSS ?? user)
+}
 
 function deriveFrom(seed: DesktopTheme, mode: 'light' | 'dark'): DesktopTheme {
   return {

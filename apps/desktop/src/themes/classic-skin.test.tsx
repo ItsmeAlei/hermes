@@ -7,8 +7,8 @@ import { $shellChoice } from '@/store/shell-variant'
 import type { useTheme } from './context'
 import { skinToDesktopTheme } from './skin'
 
-// These cases pin the CLASSIC shell's default skin (Nous); the redesign's own
-// default (Portal) is covered in shell-default-skin.test.tsx.
+// These cases pin the CLASSIC shell's default skin (Noir, the same as the
+// redesign's; see shell-default-skin.test.tsx).
 beforeEach(() => $shellChoice.set(false))
 afterEach(() => $shellChoice.set(null))
 
@@ -82,19 +82,22 @@ describe('Classic Hermes is an explicit Desktop pick, never inferred from stock 
   it.each([
     ['display.skin: default', stockDefaultSkin],
     ['display.skin unset', null]
-  ])('a stock user (%s) with no Desktop pick paints Nous on boot, connect and relaunch', async (_label, local) => {
-    let run = await launch(local)
-    expect(run.bootPaint).toBe('nous')
-    run.connect()
-    run.connect() // reconnect re-seed
-    expect(run.api.theme?.themeName).toBe('nous')
-    expect(paintedSkin()).toBe('nous')
+  ])(
+    'a stock user (%s) with no Desktop pick paints the Noir default on boot, connect and relaunch',
+    async (_label, local) => {
+      let run = await launch(local)
+      expect(run.bootPaint).toBe('noir')
+      run.connect()
+      run.connect() // reconnect re-seed
+      expect(run.api.theme?.themeName).toBe('noir')
+      expect(paintedSkin()).toBe('noir')
 
-    run = await launch(local)
-    expect(run.bootPaint).toBe('nous')
-    run.connect()
-    expect(paintedSkin()).toBe('nous')
-  })
+      run = await launch(local)
+      expect(run.bootPaint).toBe('noir')
+      run.connect()
+      expect(paintedSkin()).toBe('noir')
+    }
+  )
 
   it('a Classic pick paints gold/navy (dark mode) and survives connect, reconnect and relaunch; a later Nous pick sticks', async () => {
     let run = await launch(stockDefaultSkin)

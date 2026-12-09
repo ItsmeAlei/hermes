@@ -531,17 +531,16 @@ export const BUILTIN_THEMES: Record<string, DesktopTheme> = {
 
 export const BUILTIN_THEME_LIST = Object.values(BUILTIN_THEMES)
 
-/** Skin used when nothing is persisted or the persisted name is retired. */
-export const DEFAULT_SKIN_NAME = 'nous'
+/** Skin used when nothing is persisted or the persisted name is retired: Noir, the black theme. */
+export const DEFAULT_SKIN_NAME = 'noir'
 
 /** The redesigned shell's out-of-the-box skin: its Figma palette. */
 export const PORTAL_SKIN_NAME = 'portal'
 
-/** The skin a window paints without an explicit pick. The default follows the
- *  shell, so flipping the redesign repaints an unchosen skin and leaves a chosen
- *  one alone; nothing is persisted by the flip itself. */
-export function defaultSkinName(portalShell: boolean): string {
-  return portalShell ? PORTAL_SKIN_NAME : DEFAULT_SKIN_NAME
+/** The skin a window paints without an explicit pick: Noir in both shells, so the app opens
+ *  black. A chosen skin (Portal included) is left alone; nothing is persisted by this default. */
+export function defaultSkinName(_portalShell: boolean): string {
+  return DEFAULT_SKIN_NAME
 }
 
 /** Whether `name` belongs to this shell's skin set. The Portal skin is the redesign's own

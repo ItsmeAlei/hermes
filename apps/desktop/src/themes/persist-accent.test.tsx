@@ -7,12 +7,12 @@ import { $shellChoice } from '@/store/shell-variant'
 import { $accentOverride, setAccentOverride } from './accent-override'
 import { skinPref, ThemeProvider, useTheme } from './context'
 import { persistAccent } from './persist-accent'
-import { nousTheme } from './presets'
+import { noirTheme, nousTheme } from './presets'
 import type { DesktopTheme } from './types'
 import { $userThemes, installUserTheme, resolveTheme } from './user-themes'
 
-// These cases pin the CLASSIC shell's default skin (Nous); the redesign's own
-// default (Portal) is covered in shell-default-skin.test.tsx.
+// These cases pin the CLASSIC shell's default skin (Noir, the same as the
+// redesign's; see shell-default-skin.test.tsx).
 beforeEach(() => $shellChoice.set(false))
 afterEach(() => $shellChoice.set(null))
 
@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('persistAccent', () => {
-  it('saves an accent as the profile theme and returns to Nous on null', () => {
+  it('saves an accent as the profile theme and returns to the Noir default on null', () => {
     render(
       <ThemeProvider>
         <ThemeProbe />
@@ -49,7 +49,7 @@ describe('persistAccent', () => {
     })
     const saved = theme.themeName
 
-    expect(saved).not.toBe(nousTheme.name)
+    expect(saved).not.toBe(noirTheme.name)
     expect(skinPref.resolve('default')).toBe(saved)
     expect($accentOverride.get()).toBeNull()
 
@@ -57,8 +57,8 @@ describe('persistAccent', () => {
     expect(theme.themeName).toBe(saved)
 
     act(() => persistAccent(null))
-    expect(theme.themeName).toBe(nousTheme.name)
-    expect(skinPref.resolve('default')).toBe(nousTheme.name)
+    expect(theme.themeName).toBe(noirTheme.name)
+    expect(skinPref.resolve('default')).toBe(noirTheme.name)
   })
 
   it('retints the active theme, keeping its own colours and CSS, exactly as the preview painted it', () => {
@@ -128,7 +128,7 @@ describe('persistAccent', () => {
 
     expect(skinPref.resolve('work')).not.toBe(violet)
     expect(skinPref.resolve('home')).toBe(violet)
-    expect(resolveTheme(violet)!.accentOf).toBe(nousTheme.name)
+    expect(resolveTheme(violet)!.accentOf).toBe(noirTheme.name)
     expect(resolveTheme(skinPref.resolve('work'))!.label).toContain('#e0218a')
     expect(resolveTheme(violet)!.label).toContain('#8a2be2')
   })

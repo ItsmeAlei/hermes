@@ -355,7 +355,9 @@ describe('ThemeProvider customCSS injection', () => {
       )
     )
 
-    expect(customStyleEl()?.textContent).toBe('.chat-input { font-size: 18px; }')
+    // Layered after the default skin's own CSS (Noir's black window canvas).
+    expect(customStyleEl()?.textContent).toContain('--portal-skin-window: #000000;')
+    expect(customStyleEl()?.textContent?.endsWith('.chat-input { font-size: 18px; }')).toBe(true)
   })
 })
 

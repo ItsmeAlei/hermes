@@ -13,6 +13,7 @@ import { recordIaAction } from '@/store/ia-metrics'
 import { $spentTipCount, $tipsEnabled, resetTips, setTipsEnabled } from '@/store/tips'
 import { $toursEnabled, setToursEnabled } from '@/store/tours'
 import { useTheme } from '@/themes/context'
+import { PORTAL_SKIN_NAME } from '@/themes/presets'
 
 import { MakeItYours } from '../discovery/make-it-yours'
 import { $artworkChoice, NO_ARTWORK, setArtworkShown } from '../redesign/artwork'
@@ -41,8 +42,9 @@ export function AppearanceOverview({ advanced, search }: AppearanceOverviewProps
   const { t, locale, isSavingLocale } = useI18n()
   const copy = appearanceOverviewCopy(locale)
   const pages = useSettingsPagesCopy()
-  const { defaultThemeName, themeName } = useTheme()
-  const ownsArtwork = themeName === defaultThemeName
+  const { themeName } = useTheme()
+  // The artwork paints only under the Portal skin (portal-artwork.css skips custom skins).
+  const ownsArtwork = themeName === PORTAL_SKIN_NAME
   const chatTextScale = useStore($chatTextScale)
   const tipsEnabled = useStore($tipsEnabled)
   const toursEnabled = useStore($toursEnabled)

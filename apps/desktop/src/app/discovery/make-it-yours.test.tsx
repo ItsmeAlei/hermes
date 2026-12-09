@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { en } from '@/i18n/en'
 import { $activeGatewayProfile, normalizeProfileKey } from '@/store/profile'
-import { modePref, ThemeProvider } from '@/themes/context'
+import { modePref, skinPref, ThemeProvider } from '@/themes/context'
 
 import { MakeItYours } from './make-it-yours'
 
@@ -143,6 +143,8 @@ describe('Make it yours appearance modes', () => {
 describe('Make it yours artwork strip', () => {
   it('leaves vertical wheel input to the page, even while the strip has room to scroll', () => {
     systemDark = true
+    // The artwork strip belongs to the Portal skin; the default is Noir.
+    skinPref.assign('default', 'portal')
     const { container } = renderModes()
     const track = container.querySelector<HTMLElement>('.discovery-artworks-track')!
 
