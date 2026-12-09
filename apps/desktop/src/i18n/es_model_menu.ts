@@ -37,5 +37,9 @@ export const esModelMenu = {
   poolUnavailable: 'Vuelve a iniciar sesión',
   usageTip: (provider: string) => `${provider} está cerca de su límite de uso.`,
   usageWindow: (label: string, percent: number, time: null | string) =>
-    time ? `${label}: queda ${percent} %, se restablece ${time}` : `${label}: queda ${percent} %`
+    time ? `${label}: queda ${percent} %, se restablece ${time}` : `${label}: queda ${percent} %`,
+  unused: 'Sin usar',
+  unusedDropHint: 'Arrastra secciones aquí para desactivarlas',
+  activeDropHint: 'Suelta aquí para activar',
+  unusedProviderHint: 'Desactivado — arrastra arriba para activar'
 }

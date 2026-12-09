@@ -39,5 +39,9 @@ export const enModelMenu: Translations['shell']['modelMenu'] = {
   poolUnavailable: 'Sign in again',
   usageTip: (provider: string) => `${provider} is close to its usage limit.`,
   usageWindow: (label: string, percent: number, time: null | string) =>
-    time ? `${label}: ${percent}% left, resets ${time}` : `${label}: ${percent}% left`
+    time ? `${label}: ${percent}% left, resets ${time}` : `${label}: ${percent}% left`,
+  unused: 'Unused',
+  unusedDropHint: 'Drag sections here to disable',
+  activeDropHint: 'Drop here to enable',
+  unusedProviderHint: 'Disabled — drag back above to enable'
 }

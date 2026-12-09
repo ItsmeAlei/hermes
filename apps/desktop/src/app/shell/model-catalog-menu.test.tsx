@@ -33,9 +33,17 @@ import { $collapsedProviders } from '@/store/provider-collapse'
 import { $providerOrder } from '@/store/provider-order'
 import { $defaultReasoningEffort } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
+import { $unusedProviders } from '@/store/unused-providers'
 import type { LocalRuntimeJob } from '@/types/hermes'
 
-import { ModelCatalogMenu, ModelMenuCloseContext, type ModelMenuController } from './model-catalog-menu'
+import {
+  ACTIVE_DROP_ID,
+  ModelCatalogMenu,
+  ModelMenuCloseContext,
+  type ModelMenuController,
+  resolveProviderDragAction,
+  UNUSED_DROP_ID
+} from './model-catalog-menu'
 import { MODEL_MENU_ROW_AREA, type ModelMenuRowContribution } from './model-menu-row-decorations'
 
 // Radix calls these on open; jsdom doesn't implement them.
@@ -75,6 +83,7 @@ beforeEach((): void => {
   $favoriteModels.set([])
   $providerOrder.set([])
   $collapsedProviders.set([])
+  $unusedProviders.set([])
   queryClient.setQueryData(localModelsKey(localModelsOwner(), 'jobs'), [])
   // These suites exercise the local-models rows, which ship behind --local.
   $localModelsEnabled.set(true)
@@ -1217,5 +1226,206 @@ describe('the user orders the provider groups', () => {
 
     expect($collapsedProviders.get()).toEqual(['google'])
     expect($providerOrder.get()).toEqual([])
+  })
+})
+
+describe('UNUSED provider section', () => {
+  const headingOrder = () =>
+    screen
+      .getAllByRole('menuitem')
+      .filter(el => el.dataset.modelPickerHeading === 'true')
+      .map(el => el.textContent)
+
+  const unusedRowOrder = () =>
+    screen
+      .getAllByRole('menuitem')
+      .filter(el => el.dataset.modelPickerHeading === 'unused')
+      .map(el => el.textContent)
+
+  beforeEach(() => {
+    getGlobalModelOptions.mockResolvedValue({
+      providers: [
+        { models: ['gemini-2.5-flash'], name: 'Google', slug: 'google' },
+        { models: ['gpt-5'], name: 'OpenAI API', slug: 'openai-api' },
+        { models: ['claude-sonnet-5'], name: 'Anthropic', slug: 'anthropic' }
+      ]
+    })
+  })
+
+  it('resolves drag actions across active and unused zones', () => {
+    expect(
+      resolveProviderDragAction({
+        activeId: 'google',
+        activeSlugs: ['anthropic', 'google', 'openai-api'],
+        overId: UNUSED_DROP_ID,
+        unusedSlugs: []
+      })
+    ).toEqual({ kind: 'disable', slug: 'google' })
+
+    expect(
+      resolveProviderDragAction({
+        activeId: 'google',
+        activeSlugs: ['anthropic', 'openai-api'],
+        overId: 'anthropic',
+        unusedSlugs: ['google']
+      })
+    ).toEqual({
+      kind: 'enable',
+      nextOrder: ['google', 'anthropic', 'openai-api'],
+      slug: 'google'
+    })
+
+    expect(
+      resolveProviderDragAction({
+        activeId: 'google',
+        activeSlugs: [],
+        overId: ACTIVE_DROP_ID,
+        unusedSlugs: ['google']
+      })
+    ).toEqual({
+      kind: 'enable',
+      nextOrder: ['google'],
+      slug: 'google'
+    })
+
+    expect(
+      resolveProviderDragAction({
+        activeId: 'google',
+        activeSlugs: ['anthropic', 'google'],
+        overId: 'anthropic',
+        unusedSlugs: []
+      })
+    ).toEqual({ kind: 'reorder-active', nextOrder: ['google', 'anthropic'] })
+
+    expect(
+      resolveProviderDragAction({
+        activeId: 'google',
+        activeSlugs: ['anthropic'],
+        overId: 'nanogpt',
+        unusedSlugs: ['openai-api', 'google', 'nanogpt']
+      })
+    ).toEqual({ kind: 'reorder-unused', nextUnused: ['openai-api', 'nanogpt', 'google'] })
+  })
+
+  it('renders Unused below active providers and hides it when searching', async () => {
+    renderMenu()
+    await screen.findByText('Gemini 2.5')
+
+    expect(screen.getByText('Unused')).toBeTruthy()
+    expect(screen.getByText('Drag sections here to disable')).toBeTruthy()
+
+    const search = screen.getByRole('textbox', { name: 'Search models' })
+
+    fireEvent.change(search, { target: { value: 'gemini' } })
+
+    expect(screen.queryByText('Unused')).toBeNull()
+    expect(screen.queryByText('Drag sections here to disable')).toBeNull()
+  })
+
+  it('excludes unused providers from models, search, favorites, and custom slug targets, and disables clicking', async () => {
+    toggleFavoriteModel('openai-api', 'gpt-5')
+    $unusedProviders.set(['openai-api'])
+
+    renderMenu({ model: 'gpt-5', provider: 'openai-api' })
+    await screen.findByText('Gemini 2.5')
+
+    // Active groups exclude OpenAI API; Unused renders it disabled without model rows.
+    expect(headingOrder()).toEqual(['Anthropic', 'Google'])
+    expect(unusedRowOrder()).toEqual(['OpenAI API'])
+    expect(screen.queryByText('GPT-5')).toBeNull()
+
+    const unusedItem = screen.getByText('OpenAI API').closest('[role="menuitem"]')!
+
+    expect(unusedItem.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(unusedItem)
+    expect($collapsedProviders.get()).toEqual([])
+
+    // Searching for an unused provider's model or name returns no matches and hides Unused.
+    const search = screen.getByRole('textbox', { name: 'Search models' })
+
+    fireEvent.change(search, { target: { value: 'gpt-5' } })
+    expect(await screen.findByText('No models found')).toBeTruthy()
+    expect(screen.queryByText('OpenAI API')).toBeNull()
+    expect(screen.queryByText('Unused')).toBeNull()
+
+    fireEvent.change(search, { target: { value: 'OpenAI API' } })
+    expect(await screen.findByText('No models found')).toBeTruthy()
+    expect(screen.queryByText('OpenAI API')).toBeNull()
+
+    // Unused providers are also excluded from custom-slug targets.
+    fireEvent.change(search, { target: { value: 'custom/unlisted-model' } })
+    await waitFor(() =>
+      expect(screen.getAllByRole('menuitem').some(el => el.textContent?.includes('custom/unlisted-model'))).toBe(true)
+    )
+    expect(screen.getAllByRole('menuitem').some(el => el.textContent?.includes('OpenAI API'))).toBe(false)
+
+    // Searching for an active model still returns it normally.
+    fireEvent.change(search, { target: { value: 'gemini' } })
+    await waitFor(() =>
+      expect(screen.getAllByRole('menuitem').some(el => el.textContent?.includes('Gemini 2.5'))).toBe(true)
+    )
+  })
+
+  it('drags a provider section into UNUSED and restores it via drag and Alt+ArrowUp', async () => {
+    renderMenu()
+    await screen.findByText('Gemini 2.5')
+
+    const rectFor = (top: number, height = 40): DOMRect =>
+      ({
+        bottom: top + height,
+        height,
+        left: 0,
+        right: 260,
+        toJSON: () => ({}),
+        top,
+        width: 260,
+        x: 0,
+        y: top
+      }) as DOMRect
+
+    const menu = screen.getByRole('menu')
+    const activeZone = menu.querySelector<HTMLElement>('[data-model-picker-drop-zone="active"]')!
+    const unusedZone = menu.querySelector<HTMLElement>('[data-model-picker-drop-zone="unused"]')!
+    const anthropicHeader = screen.getByText('Anthropic').closest('[role="menuitem"]')!
+    const googleHeader = screen.getByText('Google').closest('[role="menuitem"]')!
+    const openaiHeader = screen.getByText('OpenAI API').closest('[role="menuitem"]')!
+
+    vi.spyOn(activeZone, 'getBoundingClientRect').mockImplementation(() => rectFor(0, 180))
+    vi.spyOn(anthropicHeader.parentElement!, 'getBoundingClientRect').mockImplementation(() => rectFor(0, 50))
+    vi.spyOn(googleHeader.parentElement!, 'getBoundingClientRect').mockImplementation(() => rectFor(60, 50))
+    vi.spyOn(openaiHeader.parentElement!, 'getBoundingClientRect').mockImplementation(() => rectFor(120, 50))
+    vi.spyOn(unusedZone, 'getBoundingClientRect').mockImplementation(() => rectFor(200, 80))
+
+    // Real pointer drag of Google header down onto the UNUSED drop zone.
+    const doc = menu.ownerDocument
+
+    fireEvent.pointerDown(googleHeader, { button: 0, clientX: 50, clientY: 75, isPrimary: true, pointerId: 1 })
+    fireEvent.pointerMove(doc, { button: 0, clientX: 50, clientY: 120, isPrimary: true, pointerId: 1 })
+    fireEvent.pointerMove(doc, { button: 0, clientX: 50, clientY: 230, isPrimary: true, pointerId: 1 })
+    fireEvent.pointerUp(doc, { button: 0, clientX: 50, clientY: 230, isPrimary: true, pointerId: 1 })
+
+    await waitFor(() => expect($unusedProviders.get()).toEqual(['google']))
+    expect(headingOrder()).toEqual(['Anthropic', 'OpenAI API'])
+    expect(unusedRowOrder()).toEqual(['Google'])
+    expect(screen.queryByText('Gemini 2.5')).toBeNull()
+
+    // Alt+ArrowUp on the disabled row in UNUSED moves it back to active providers.
+    const unusedGoogle = screen.getByText('Google').closest('[role="menuitem"]')!
+
+    fireEvent.keyDown(unusedGoogle, { altKey: true, key: 'ArrowUp' })
+
+    await waitFor(() => expect($unusedProviders.get()).toEqual([]))
+    expect(headingOrder()).toEqual(['Anthropic', 'OpenAI API', 'Google'])
+    expect(await screen.findByText('Gemini 2.5')).toBeTruthy()
+  })
+
+  it('keeps the active drop zone and Unused visible when every provider is disabled', async () => {
+    $unusedProviders.set(['anthropic', 'google', 'openai-api'])
+
+    renderMenu()
+    await waitFor(() => expect(unusedRowOrder()).toEqual(['Anthropic', 'Google', 'OpenAI API']))
+
+    expect(screen.getByText('Drop here to enable')).toBeTruthy()
+    expect(screen.queryByText('No models found')).toBeNull()
   })
 })

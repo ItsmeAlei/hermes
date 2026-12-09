@@ -37,5 +37,9 @@ export const ruModelMenu = {
   poolUnavailable: 'Войдите снова',
   usageTip: (provider: string) => `${provider} почти исчерпал лимит использования.`,
   usageWindow: (label: string, percent: number, time: null | string) =>
-    time ? `${label}: осталось ${percent}%, сброс в ${time}` : `${label}: осталось ${percent}%`
+    time ? `${label}: осталось ${percent}%, сброс в ${time}` : `${label}: осталось ${percent}%`,
+  unused: 'Неиспользуемые',
+  unusedDropHint: 'Перетащите разделы сюда, чтобы отключить',
+  activeDropHint: 'Перетащите сюда, чтобы включить',
+  unusedProviderHint: 'Отключено — перетащите наверх, чтобы включить'
 }

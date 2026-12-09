@@ -37,5 +37,9 @@ export const frModelMenu = {
   poolUnavailable: 'Reconnectez-vous',
   usageTip: (provider: string) => `${provider} approche de sa limite d’utilisation.`,
   usageWindow: (label: string, percent: number, time: null | string) =>
-    time ? `${label} : ${percent} % restant, réinitialisation ${time}` : `${label} : ${percent} % restant`
+    time ? `${label} : ${percent} % restant, réinitialisation ${time}` : `${label} : ${percent} % restant`,
+  unused: 'Inutilisés',
+  unusedDropHint: 'Glissez des sections ici pour les désactiver',
+  activeDropHint: 'Déposez ici pour activer',
+  unusedProviderHint: 'Désactivé — glissez vers le haut pour activer'
 }

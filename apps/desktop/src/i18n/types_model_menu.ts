@@ -28,4 +28,8 @@ export interface ModelMenuTranslations {
   poolUnavailable: string
   usageTip: (provider: string) => string
   usageWindow: (label: string, percent: number, time: null | string) => string
+  unused: string
+  unusedDropHint: string
+  activeDropHint: string
+  unusedProviderHint: string
 }

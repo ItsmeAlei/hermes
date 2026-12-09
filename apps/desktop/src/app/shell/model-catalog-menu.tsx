@@ -1,4 +1,16 @@
-import { closestCenter, DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import {
+  closestCenter,
+  type CollisionDetection,
+  DndContext,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+  PointerSensor,
+  pointerWithin,
+  useDroppable,
+  useSensor,
+  useSensors
+} from '@dnd-kit/core'
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { ModelOptionProvider, ModelOptionsResult, ModelPricing } from '@hermes/shared'
 import {
@@ -81,6 +93,7 @@ import { $collapsedProviders, toggleCollapsedProvider } from '@/store/provider-c
 import { moveProvider, saveProviderOrder } from '@/store/provider-order'
 import { $defaultReasoningEffort } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
+import { $unusedProviders, markProviderUnused, reorderUnusedProviders, restoreUnusedProvider } from '@/store/unused-providers'
 import type { LocalModelLoadProgress, LocalRuntimeJob } from '@/types/hermes'
 
 import {
@@ -411,6 +424,12 @@ export function ModelCatalogMenu({
   )
 
   const pickerProviders = usePickerProviders({ customModels, localModelsShown, providers })
+  const unusedProviders = useStore($unusedProviders)
+  const unusedSet = useMemo(() => new Set(unusedProviders), [unusedProviders])
+  const activePickerProviders = useMemo(
+    () => pickerProviders.filter(provider => !unusedSet.has(provider.slug)),
+    [pickerProviders, unusedSet]
+  )
   const { changeFilterState, filterState, pickerCopy, pickerOpenId, searchRef, trackSelection } = useModelPickerFilterState(portal, search, pickerProviders.length, Boolean(providers))
 
   const current = controller.current
@@ -420,10 +439,12 @@ export function ModelCatalogMenu({
   // In-flight downloads render inside the Local provider group when it
   // exists, else as their own trailing 'Local' group (first download —
   // nothing staged yet, so the catalog has no local provider row).
-  const localProviderVisible = filterState.providerId === null || filterState.providerId === LOCAL_PROVIDER_SLUG
+  const localProviderVisible =
+    !unusedSet.has(LOCAL_PROVIDER_SLUG) &&
+    (filterState.providerId === null || filterState.providerId === LOCAL_PROVIDER_SLUG)
   const shownDownloads = localProviderVisible ? (q ? downloads.filter(job => foldIncludes(job.target || '', q)) : downloads) : []
   const hasLocalGroup =
-    localProviderVisible && pickerProviders.some(provider => provider.slug === LOCAL_PROVIDER_SLUG)
+    localProviderVisible && activePickerProviders.some(provider => provider.slug === LOCAL_PROVIDER_SLUG)
 
   // Resolve visibility HERE, against the catalog we actually fetched: an empty
   // provider list would otherwise resolve to an empty key set that reads as
@@ -449,9 +470,28 @@ export function ModelCatalogMenu({
   // Portal only. Classic renders the full catalog exactly as before.
   const displayedProviders = useFilteredPickerProviders({ favoriteKeys, portal, providers: pickerProviders, state: filterState })
 
+  const activeProviders = useMemo(
+    () => displayedProviders.filter(provider => !unusedSet.has(provider.slug)),
+    [displayedProviders, unusedSet]
+  )
+
+  const disabledProviders = useMemo(() => {
+    const unusedRank = new Map(unusedProviders.map((slug, index) => [slug, index]))
+
+    return pickerProviders
+      .filter(
+        provider =>
+          unusedSet.has(provider.slug) &&
+          ((provider.models?.length ?? 0) > 0 ||
+            catalogProviderMatches(provider, current.provider) ||
+            (provider.slug === LOCAL_PROVIDER_SLUG && downloads.length > 0))
+      )
+      .sort((a, b) => (unusedRank.get(a.slug) ?? 0) - (unusedRank.get(b.slug) ?? 0))
+  }, [pickerProviders, unusedProviders, unusedSet, current.provider, downloads.length])
+
   const favoriteRows = useMemo(
-    () => (q ? [] : resolveFavoriteRows(displayedProviders, favoriteKeys, portal && (filterState.favoritesOnly || filterState.sort !== 'alphabetical'))),
-    [displayedProviders, favoriteKeys, q, portal, filterState.favoritesOnly, filterState.sort]
+    () => (q ? [] : resolveFavoriteRows(activeProviders, favoriteKeys, portal && (filterState.favoritesOnly || filterState.sort !== 'alphabetical'))),
+    [activeProviders, favoriteKeys, q, portal, filterState.favoritesOnly, filterState.sort]
   )
 
   // The same rows are dropped from the provider groups, so no model is ever
@@ -466,14 +506,14 @@ export function ModelCatalogMenu({
   const groups = useMemo(
     () =>
       groupModels(
-        displayedProviders,
+        activeProviders,
         search,
         { model: current.model, provider: current.provider },
         shownKeys,
         q ? null : favoriteSet,
         !(portal && filterState.favoritesOnly)
       ),
-    [displayedProviders, search, current.model, current.provider, shownKeys, q, favoriteSet, portal, filterState]
+    [activeProviders, search, current.model, current.provider, shownKeys, q, favoriteSet, portal, filterState]
   )
 
   // Presets are searchable rows like everything else — an unfiltered preset
@@ -485,12 +525,15 @@ export function ModelCatalogMenu({
   )
 
   const hideCatalog = slugEntry && !search
+  const showUnusedSection = !q && !hideCatalog && (groups.length > 0 || disabledProviders.length > 0)
 
   // The scrolling catalog list only mounts when it has rows; otherwise a
   // section below it (MoA, custom slug) would sit under two separators.
   // Favorites count: a catalog whose every curated family is starred has
   // groups but no group rows, and the section must still paint.
-  const hasList = !hideCatalog && (groups.length > 0 || shownDownloads.length > 0 || favoriteRows.length > 0)
+  const hasList =
+    !hideCatalog &&
+    (groups.length > 0 || shownDownloads.length > 0 || favoriteRows.length > 0 || (!q && disabledProviders.length > 0))
 
   // A typed id no provider lists is still a model to the backend. Offer it as
   // a row per configured provider (the current one first) so a slug the
@@ -500,7 +543,7 @@ export function ModelCatalogMenu({
   const customSlug =
     slugEntry || (!hasList && shownMoaPresets.length === 0) ? customModelCandidate(search, pickerProviders) : null
 
-  const customProviders = useCustomSlugProviders({ currentProvider: current.provider, customSlug, providers: displayedProviders })
+  const customProviders = useCustomSlugProviders({ currentProvider: current.provider, customSlug, providers: activeProviders })
 
   const selectFamily = useSelectModelFamily({ controller, defaultEffort, recordRecent: portal, trackSelection })
 
@@ -582,30 +625,70 @@ export function ModelCatalogMenu({
 
   const overrideIndex = kbOverride === null ? -1 : kbRows.findIndex(row => row.key === kbOverride)
   const kbIndex = overrideIndex >= 0 ? overrideIndex : autoIndex
-  // Provider groups reorder by dragging their header (or Alt+arrow from the
-  // search field). Not while searching: the list is matches, not the groups.
+  // Provider groups reorder or move into/out of UNUSED by dragging their
+  // header (or Alt+arrow). Not while searching: the list is matches, not the groups.
   const groupSlugs = groups.map(group => group.provider.slug)
+  const unusedGroupSlugs = disabledProviders.map(provider => provider.slug)
+  const groupsDraggable = !search && groupSlugs.length + unusedGroupSlugs.length > 0
   const groupsReorderable = !search && groupSlugs.length > 1
   // A small move drags; a click still collapses the group.
   const groupDragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   // The click that ends a pointer drag lands on the header it started on;
   // swallow it so dropping a group does not also collapse it.
   const groupDragClickRef = useRef(false)
+  const [activeDragSlug, setActiveDragSlug] = useState<string | null>(null)
+  const [overDropId, setOverDropId] = useState<string | null>(null)
+
+  const groupCollisionDetection: CollisionDetection = args => {
+    const pointerHits = pointerWithin(args)
+
+    if (pointerHits.length > 0) {
+      const itemHit = pointerHits.find(hit => hit.id !== ACTIVE_DROP_ID && hit.id !== UNUSED_DROP_ID)
+
+      return itemHit ? [itemHit] : pointerHits
+    }
+
+    return closestCenter(args)
+  }
+
+  const handleGroupDragStart = ({ active }: DragStartEvent) => {
+    groupDragClickRef.current = true
+    setActiveDragSlug(String(active.id))
+  }
+
+  const handleGroupDragOver = ({ over }: DragOverEvent) => {
+    setOverDropId(over ? String(over.id) : null)
+  }
+
+  const handleGroupDragCancel = () => {
+    groupDragClickRef.current = false
+    setActiveDragSlug(null)
+    setOverDropId(null)
+  }
 
   const handleGroupDragEnd = ({ active, over }: DragEndEvent) => {
     window.setTimeout(() => {
       groupDragClickRef.current = false
     }, 0)
+    setActiveDragSlug(null)
+    setOverDropId(null)
 
-    if (!over || active.id === over.id) {
-      return
-    }
+    const action = resolveProviderDragAction({
+      activeId: String(active.id),
+      activeSlugs: groupSlugs,
+      overId: over ? String(over.id) : null,
+      unusedSlugs: unusedGroupSlugs
+    })
 
-    const from = groupSlugs.indexOf(String(active.id))
-    const to = groupSlugs.indexOf(String(over.id))
-
-    if (from >= 0 && to >= 0) {
-      saveProviderOrder(arrayMove(groupSlugs, from, to))
+    if (action.kind === 'disable') {
+      markProviderUnused(action.slug)
+    } else if (action.kind === 'enable') {
+      restoreUnusedProvider(action.slug)
+      saveProviderOrder(action.nextOrder)
+    } else if (action.kind === 'reorder-active') {
+      saveProviderOrder(action.nextOrder)
+    } else if (action.kind === 'reorder-unused') {
+      reorderUnusedProviders(action.nextUnused)
     }
   }
 
@@ -821,7 +904,7 @@ export function ModelCatalogMenu({
         pickerOpenId={pickerOpenId}
         placeholder={slugEntry ? copyPicker.customModelPlaceholder : copy.search}
         portal={portal}
-        providers={pickerProviders}
+        providers={activePickerProviders}
         search={search}
         searchLabel={copy.search}
         searchRef={searchRef}
@@ -851,7 +934,8 @@ export function ModelCatalogMenu({
         favoriteRows.length === 0 &&
         moaPresets.length === 0 &&
         shownDownloads.length === 0 &&
-        !customSlug ? (
+        !customSlug &&
+        (Boolean(q) || disabledProviders.length === 0) ? (
         <DropdownMenuItem className={dropdownMenuRow} disabled>
           {copy.noModels}
         </DropdownMenuItem>
@@ -891,121 +975,177 @@ export function ModelCatalogMenu({
             </DropdownMenuGroup>
           ) : null}
           <DndContext
-            collisionDetection={closestCenter}
-            onDragCancel={() => {
-              groupDragClickRef.current = false
-            }}
+            collisionDetection={groupCollisionDetection}
+            onDragCancel={handleGroupDragCancel}
             onDragEnd={handleGroupDragEnd}
-            onDragStart={() => {
-              groupDragClickRef.current = true
-            }}
+            onDragOver={handleGroupDragOver}
+            onDragStart={handleGroupDragStart}
             sensors={groupDragSensors}
           >
-            <SortableContext items={groupSlugs} strategy={verticalListSortingStrategy}>
-              {groups.map(group => {
-                const slug = group.provider.slug
+            <DroppableProviderZone
+              activeHighlight={activeDragSlug !== null && unusedSet.has(activeDragSlug) && (overDropId === ACTIVE_DROP_ID || (overDropId !== null && groupSlugs.includes(overDropId)))}
+              disabled={!groupsDraggable}
+              id={ACTIVE_DROP_ID}
+              zoneName="active"
+            >
+              <SortableContext items={groupSlugs} strategy={verticalListSortingStrategy}>
+                {groups.length === 0 && disabledProviders.length > 0 ? (
+                  <div className="px-2 py-1.5 text-[0.6875rem] text-(--ui-text-tertiary)">{copy.activeDropHint}</div>
+                ) : null}
+                {groups.map(group => {
+                  const slug = group.provider.slug
 
-                // Collapsed when the user stored it (and not while searching, which
-                // spans every model regardless of collapse state).
-                const collapsed = collapsedProviders.includes(slug) && !search
+                  // Collapsed when the user stored it (and not while searching, which
+                  // spans every model regardless of collapse state).
+                  const collapsed = collapsedProviders.includes(slug) && !search
 
-                return (
-                  <SortableProviderGroup disabled={!groupsReorderable} key={slug} slug={slug}>
-                    {dragListeners => (
-                      <>
-                        <DropdownMenuItem
-                          className={cn(
-                            catalogGroupLabel,
-                            'group/label flex w-full cursor-pointer items-center gap-1 !bg-transparent focus:!bg-transparent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2'
-                          )}
-                          data-model-picker-heading="true"
-                          {...dragListeners}
-                          onKeyDown={event => {
-                            // A focused header moves with Alt+arrow, like a drag.
-                            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.altKey) {
-                              event.preventDefault()
-                              event.stopPropagation()
+                  return (
+                    <SortableProviderGroup disabled={!groupsDraggable} key={slug} slug={slug}>
+                      {dragListeners => (
+                        <>
+                          <DropdownMenuItem
+                            className={cn(
+                              catalogGroupLabel,
+                              'group/label flex w-full cursor-pointer items-center gap-1 !bg-transparent focus:!bg-transparent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2'
+                            )}
+                            data-model-picker-heading="true"
+                            {...dragListeners}
+                            onKeyDown={event => {
+                              // A focused header moves with Alt+arrow, like a drag.
+                              if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.altKey) {
+                                event.preventDefault()
+                                event.stopPropagation()
 
-                              if (groupsReorderable) {
-                                moveProvider(groupSlugs, slug, event.key === 'ArrowDown' ? 1 : -1)
+                                if (groupsReorderable) {
+                                  moveProvider(groupSlugs, slug, event.key === 'ArrowDown' ? 1 : -1)
+                                }
                               }
-                            }
-                          }}
-                          onSelect={event => {
-                            event.preventDefault()
+                            }}
+                            onSelect={event => {
+                              event.preventDefault()
 
-                            if (!groupDragClickRef.current) {
-                              toggleCollapsedProvider(slug)
-                            }
-                          }}
-                          textValue=""
-                        >
-                          {groupsReorderable ? (
-                            <Codicon
-                              aria-hidden
-                              className="-ml-1 shrink-0 cursor-grab text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
-                              name="gripper"
+                              if (!groupDragClickRef.current) {
+                                toggleCollapsedProvider(slug)
+                              }
+                            }}
+                            textValue=""
+                          >
+                            {groupsDraggable ? (
+                              <Codicon
+                                aria-hidden
+                                className="-ml-1 shrink-0 cursor-grab text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
+                                name="gripper"
+                                size="0.625rem"
+                              />
+                            ) : null}
+                            <span className="truncate">
+                              <HighlightMatches
+                                foldSeparators
+                                query={search}
+                                text={providerDisplayName(group.provider.name)}
+                              />
+                            </span>
+                            <DisclosureCaret
+                              className="shrink-0 text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
+                              open={!collapsed}
                               size="0.625rem"
                             />
+                            <ProviderStatusChip className="ml-auto mr-0.5" provider={group.provider} />
+                          </DropdownMenuItem>
+                          {/* Window plans past an allowance: one line saying what happens next (pay as you go
+                      or wait for the reset) instead of a note on every row. */}
+                          {!collapsed && !search ? (
+                            <PlanLimitLine className="px-2 pb-1" provider={group.provider} />
                           ) : null}
-                          <span className="truncate">
-                            <HighlightMatches
-                              foldSeparators
-                              query={search}
-                              text={providerDisplayName(group.provider.name)}
-                            />
-                          </span>
-                          <DisclosureCaret
-                            className="shrink-0 text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
-                            open={!collapsed}
-                            size="0.625rem"
-                          />
-                          <ProviderStatusChip className="ml-auto mr-0.5" provider={group.provider} />
-                        </DropdownMenuItem>
-                        {/* Window plans past an allowance: one line saying what happens next (pay as you go
-                    or wait for the reset) instead of a note on every row. */}
-                        {!collapsed && !search ? (
-                          <PlanLimitLine className="px-2 pb-1" provider={group.provider} />
-                        ) : null}
-                        {/* Window plans: what every multiplier is against, once under the group heading. */}
-                        {!collapsed && !search ? <GroupUsageBasis group={group} /> : null}
-                        {!collapsed &&
-                          group.families.map((family, familyIdx) => (
-                            <Fragment key={`${group.provider.slug}:${family.id}`}>
-                              {!search && sectionTitle(group, familyIdx, copyPicker) ? (
-                                <DropdownMenuLabel
-                                  className="px-2 pb-0.5 pt-1.5 text-[0.6rem] font-medium uppercase tracking-wide text-(--ui-text-tertiary)"
-                                  data-model-picker-heading="true"
-                                >
-                                  {sectionTitle(group, familyIdx, copyPicker)}
-                                </DropdownMenuLabel>
-                              ) : null}
-                              <ModelFamilyRow
-                                controller={controller}
-                                current={current}
-                                defaultEffort={defaultEffort}
-                                family={family}
-                                favorite={favoriteSet.has(favoriteModelKey(group.provider.slug, family.id))}
-                                kbProps={kbRowProps(`${group.provider.slug}:${family.id}`)}
-                                loadingModels={loadingModels}
-                                onSelect={selectFamily}
-                                onSubOpenChange={handleSubOpenChange}
-                                provider={group.provider}
-                                search={search}
-                              />
-                            </Fragment>
-                          ))}
-                        {!collapsed &&
-                          slug === LOCAL_PROVIDER_SLUG &&
-                          shownDownloads.map(job => (
-                            <DownloadingModelRow jobId={job.jobId} key={job.jobId} owner={owner} target={job.target} />
-                          ))}
-                      </>
-                    )}
-                  </SortableProviderGroup>
-                )
-              })}
-            </SortableContext>
+                          {/* Window plans: what every multiplier is against, once under the group heading. */}
+                          {!collapsed && !search ? <GroupUsageBasis group={group} /> : null}
+                          {!collapsed &&
+                            group.families.map((family, familyIdx) => (
+                              <Fragment key={`${group.provider.slug}:${family.id}`}>
+                                {!search && sectionTitle(group, familyIdx, copyPicker) ? (
+                                  <DropdownMenuLabel
+                                    className="px-2 pb-0.5 pt-1.5 text-[0.6rem] font-medium uppercase tracking-wide text-(--ui-text-tertiary)"
+                                    data-model-picker-heading="true"
+                                  >
+                                    {sectionTitle(group, familyIdx, copyPicker)}
+                                  </DropdownMenuLabel>
+                                ) : null}
+                                <ModelFamilyRow
+                                  controller={controller}
+                                  current={current}
+                                  defaultEffort={defaultEffort}
+                                  family={family}
+                                  favorite={favoriteSet.has(favoriteModelKey(group.provider.slug, family.id))}
+                                  kbProps={kbRowProps(`${group.provider.slug}:${family.id}`)}
+                                  loadingModels={loadingModels}
+                                  onSelect={selectFamily}
+                                  onSubOpenChange={handleSubOpenChange}
+                                  provider={group.provider}
+                                  search={search}
+                                />
+                              </Fragment>
+                            ))}
+                          {!collapsed &&
+                            slug === LOCAL_PROVIDER_SLUG &&
+                            shownDownloads.map(job => (
+                              <DownloadingModelRow jobId={job.jobId} key={job.jobId} owner={owner} target={job.target} />
+                            ))}
+                        </>
+                      )}
+                    </SortableProviderGroup>
+                  )
+                })}
+              </SortableContext>
+            </DroppableProviderZone>
+            {showUnusedSection ? (
+              <>
+                <DropdownMenuSeparator className="mx-0" />
+                <DroppableProviderZone
+                  activeHighlight={
+                    activeDragSlug !== null &&
+                    !unusedSet.has(activeDragSlug) &&
+                    (overDropId === UNUSED_DROP_ID || (overDropId !== null && unusedSet.has(overDropId)))
+                  }
+                  disabled={!groupsDraggable}
+                  id={UNUSED_DROP_ID}
+                  zoneName="unused"
+                >
+                  <DropdownMenuLabel
+                    className={cn(catalogGroupLabel, 'text-(--ui-text-tertiary)')}
+                    data-model-picker-heading="unused-section"
+                  >
+                    {copy.unused}
+                  </DropdownMenuLabel>
+                  {disabledProviders.length === 0 ? (
+                    <div className="px-2 py-1 text-[0.6875rem] text-(--ui-text-tertiary)">{copy.unusedDropHint}</div>
+                  ) : (
+                    <SortableContext items={unusedGroupSlugs} strategy={verticalListSortingStrategy}>
+                      {disabledProviders.map((provider, index) => (
+                        <SortableUnusedProviderRow
+                          disabled={!groupsDraggable}
+                          hint={copy.unusedProviderHint}
+                          key={provider.slug}
+                          onKeyboardMove={step => {
+                            if (step < 0 && index === 0) {
+                              restoreUnusedProvider(provider.slug)
+                              saveProviderOrder([...groupSlugs, provider.slug])
+                              return
+                            }
+
+                            const nextIndex = index + step
+
+                            if (nextIndex >= 0 && nextIndex < unusedGroupSlugs.length) {
+                              reorderUnusedProviders(arrayMove(unusedGroupSlugs, index, nextIndex))
+                            }
+                          }}
+                          provider={provider}
+                        />
+                      ))}
+                    </SortableContext>
+                  )}
+                </DroppableProviderZone>
+              </>
+            ) : null}
           </DndContext>
           {!hasLocalGroup && shownDownloads.length > 0 && (
             <DropdownMenuGroup className="py-0.5" key="local-downloads">
@@ -1080,6 +1220,163 @@ export function ModelCatalogMenu({
 
 /** Re-exported so callers building a footer row match the catalog's rows. */
 export { dropdownMenuRow }
+
+export const ACTIVE_DROP_ID = '__model-picker-active-zone__'
+export const UNUSED_DROP_ID = '__model-picker-unused-zone__'
+
+export type ProviderDragAction =
+  | { kind: 'disable'; slug: string }
+  | { kind: 'enable'; nextOrder: string[]; slug: string }
+  | { kind: 'none' }
+  | { kind: 'reorder-active'; nextOrder: string[] }
+  | { kind: 'reorder-unused'; nextUnused: string[] }
+
+/** Resolve what dropping a provider header on `overId` should do. Pure so it can
+ *  be tested directly alongside interactive pointer drags. */
+export function resolveProviderDragAction({
+  activeId,
+  activeSlugs,
+  overId,
+  unusedSlugs
+}: {
+  activeId: string
+  activeSlugs: readonly string[]
+  overId: null | string
+  unusedSlugs: readonly string[]
+}): ProviderDragAction {
+  if (!overId || activeId === overId) {
+    return { kind: 'none' }
+  }
+
+  const activeIsUnused = unusedSlugs.includes(activeId)
+  const overIsUnused = overId === UNUSED_DROP_ID || unusedSlugs.includes(overId)
+  const overIsActive = overId === ACTIVE_DROP_ID || activeSlugs.includes(overId)
+
+  if (!activeIsUnused && overIsUnused) {
+    return { kind: 'disable', slug: activeId }
+  }
+
+  if (activeIsUnused && overIsActive) {
+    const targetIndex = overId === ACTIVE_DROP_ID ? activeSlugs.length : activeSlugs.indexOf(overId)
+    const index = targetIndex >= 0 ? targetIndex : activeSlugs.length
+
+    return {
+      kind: 'enable',
+      nextOrder: [...activeSlugs.slice(0, index), activeId, ...activeSlugs.slice(index)],
+      slug: activeId
+    }
+  }
+
+  if (!activeIsUnused && overIsActive && overId !== ACTIVE_DROP_ID) {
+    const from = activeSlugs.indexOf(activeId)
+    const to = activeSlugs.indexOf(overId)
+
+    if (from >= 0 && to >= 0 && from !== to) {
+      return { kind: 'reorder-active', nextOrder: arrayMove([...activeSlugs], from, to) }
+    }
+  }
+
+  if (activeIsUnused && overIsUnused && overId !== UNUSED_DROP_ID) {
+    const from = unusedSlugs.indexOf(activeId)
+    const to = unusedSlugs.indexOf(overId)
+
+    if (from >= 0 && to >= 0 && from !== to) {
+      return { kind: 'reorder-unused', nextUnused: arrayMove([...unusedSlugs], from, to) }
+    }
+  }
+
+  return { kind: 'none' }
+}
+
+/** Droppable container wrapping either the active provider groups or the UNUSED zone. */
+function DroppableProviderZone({
+  activeHighlight,
+  children,
+  disabled,
+  id,
+  zoneName
+}: {
+  activeHighlight: boolean
+  children: ReactNode
+  disabled: boolean
+  id: string
+  zoneName: 'active' | 'unused'
+}) {
+  const { isOver, setNodeRef } = useDroppable({ disabled, id })
+
+  return (
+    <div
+      className={cn(
+        'rounded-sm transition-colors',
+        (isOver || activeHighlight) && 'bg-(--ui-control-hover-background)/60 ring-1 ring-inset ring-(--ui-border-strong)'
+      )}
+      data-model-picker-drop-zone={zoneName}
+      ref={setNodeRef}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Disabled provider row inside UNUSED: muted and non-expandable, yet still draggable back out. */
+function SortableUnusedProviderRow({
+  disabled,
+  hint,
+  onKeyboardMove,
+  provider
+}: {
+  disabled: boolean
+  hint: string
+  onKeyboardMove: (step: -1 | 1) => void
+  provider: ModelOptionProvider
+}) {
+  const { isDragging, listeners, setNodeRef, transform, transition } = useSortable({ disabled, id: provider.slug })
+
+  return (
+    <DropdownMenuGroup
+      className={cn('py-0.5', isDragging && 'relative z-10 opacity-80')}
+      ref={setNodeRef}
+      style={{
+        transform: transform ? `translate3d(0px, ${transform.y}px, 0)` : undefined,
+        transition: isDragging ? undefined : transition
+      }}
+    >
+      <DropdownMenuItem
+        aria-disabled="true"
+        className={cn(
+          catalogGroupLabel,
+          'group/label flex w-full cursor-grab items-center gap-1 !bg-transparent text-(--ui-text-tertiary) opacity-55 transition hover:opacity-85 focus:!bg-transparent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring focus-visible:-outline-offset-2'
+        )}
+        data-model-picker-heading="unused"
+        data-unused-provider={provider.slug}
+        title={hint}
+        {...(disabled ? undefined : listeners)}
+        onKeyDown={event => {
+          if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.altKey) {
+            event.preventDefault()
+            event.stopPropagation()
+
+            if (!disabled) {
+              onKeyboardMove(event.key === 'ArrowDown' ? 1 : -1)
+            }
+          }
+        }}
+        onSelect={event => event.preventDefault()}
+        textValue=""
+      >
+        {disabled ? null : (
+          <Codicon
+            aria-hidden
+            className="-ml-1 shrink-0 cursor-grab text-(--ui-text-tertiary) opacity-0 transition group-hover/label:opacity-100"
+            name="gripper"
+            size="0.625rem"
+          />
+        )}
+        <span className="truncate">{providerDisplayName(provider.name)}</span>
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
+  )
+}
 
 /** One provider group in the catalog, draggable by its header. The children
  *  get the pointer listener to put on that header: the whole header is the

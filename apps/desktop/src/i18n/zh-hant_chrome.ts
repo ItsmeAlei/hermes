@@ -312,7 +312,11 @@ export const zhHantChrome = {
       poolUnavailable: '請重新登入',
       usageTip: (provider: string) => `${provider} 即將達到用量上限。`,
       usageWindow: (label: string, percent: number, time: null | string) =>
-        time ? `${label}：剩餘 ${percent}%，${time} 重設` : `${label}：剩餘 ${percent}%`
+        time ? `${label}：剩餘 ${percent}%，${time} 重設` : `${label}：剩餘 ${percent}%`,
+      unused: '未使用',
+      unusedDropHint: '將分組拖曳至此處以停用',
+      activeDropHint: '拖放至此處以啟用',
+      unusedProviderHint: '已停用 — 拖回上方以啟用'
     },
     modelOptions: {
       noOptions: '此模型沒有可用選項',

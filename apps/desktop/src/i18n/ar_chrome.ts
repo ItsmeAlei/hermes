@@ -418,7 +418,11 @@ deleteDesc: title => `سيتم حذف «${title}» نهائيًا. لا يمكن
       poolUnavailable: 'سجّل الدخول مجددًا',
       usageTip: (provider: string) => `${provider} يقترب من حد الاستخدام.`,
       usageWindow: (label: string, percent: number, time: null | string) =>
-        time ? `${label}: متبقٍ ${percent}%، يُعاد الضبط ${time}` : `${label}: متبقٍ ${percent}%`
+        time ? `${label}: متبقٍ ${percent}%، يُعاد الضبط ${time}` : `${label}: متبقٍ ${percent}%`,
+      unused: 'غير مستخدم',
+      unusedDropHint: 'اسحب الأقسام هنا لتعطيلها',
+      activeDropHint: 'أفلت هنا للتفعيل',
+      unusedProviderHint: 'معطّل — اسحب للأعلى لإعادة التفعيل'
     },
     modelOptions: {
       noOptions: 'لا توجد خيارات لهذا النموذج',

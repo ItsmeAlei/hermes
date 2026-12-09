@@ -37,5 +37,9 @@ export const jaModelMenu = {
   poolUnavailable: '再ログインしてください',
   usageTip: (provider: string) => `${provider} は利用上限に近づいています。`,
   usageWindow: (label: string, percent: number, time: null | string) =>
-    time ? `${label}: 残り ${percent}%、${time} にリセット` : `${label}: 残り ${percent}%`
+    time ? `${label}: 残り ${percent}%、${time} にリセット` : `${label}: 残り ${percent}%`,
+  unused: '未使用',
+  unusedDropHint: 'ここにドラッグして無効化',
+  activeDropHint: 'ここにドロップして有効化',
+  unusedProviderHint: '無効 — 上にドラッグして有効化'
 }
