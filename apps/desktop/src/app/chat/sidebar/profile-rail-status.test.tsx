@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { atom } from 'nanostores'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -149,6 +149,28 @@ describe('ProfileRail per-profile status (#91710)', () => {
     const writerSquare = screen.getByRole('button', { name: 'writer, 1 unread' })
 
     expect(writerSquare.querySelector('[data-slot="profile-status-dot"]')).not.toBeNull()
+  })
+
+  it('turns the home icon green while a default-profile session works, grey once idle', async () => {
+    const { $sessions } = await import('@/store/session')
+    const { $sessionStates } = await import('@/store/session-states')
+    $sessions.set([{ id: 's1', profile: 'default' } as never])
+    $sessionStates.set({ s1: { busy: true, messages: [] } as never })
+
+    render(<ProfileRail />)
+
+    const homePill = screen.getByRole('button', { name: 'default' })
+
+    expect(homePill.getAttribute('data-working')).toBe('true')
+    expect(homePill.className).toContain('text-(--ui-green)')
+
+    act(() => $sessionStates.set({ s1: { busy: false, messages: [] } as never }))
+
+    expect(homePill.getAttribute('data-working')).toBeNull()
+    expect(homePill.className).not.toContain('text-(--ui-green)')
+
+    $sessions.set([])
+    $sessionStates.set({})
   })
 
   it('leaves every square clean when no profile has unread or live work', () => {

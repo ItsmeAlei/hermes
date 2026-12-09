@@ -1130,6 +1130,9 @@ function ProfilePill({
   const summary = useProfileStatus(profile ?? null, connectionId)
   const statusText = !active && summary ? profileStatusLabel(p, summary) : null
   const accessibleLabel = statusText ? `${label}, ${statusText}` : label
+  // The home face turns green while any of its profile's sessions is working
+  // (stalled/background fold into working), grey again once all are idle.
+  const working = glyph === 'home' && (summary?.workingCount ?? 0) > 0
 
   const button = (
     <Tip label={accessibleLabel}>
@@ -1141,10 +1144,12 @@ function ProfilePill({
           'bg-transparent text-(--ui-text-tertiary) hover:bg-(--ui-control-hover-background) hover:text-foreground',
           active && 'bg-(--ui-control-active-background) text-foreground',
           muted && 'opacity-55 hover:opacity-100',
-          summary && !active && 'relative'
+          summary && !active && 'relative',
+          working && 'text-(--ui-green) hover:text-(--ui-green)'
         )}
         data-connection-id={connectionId}
         data-slot={slot}
+        data-working={working || undefined}
         onClick={onSelect}
         size="icon-xs"
         type="button"
