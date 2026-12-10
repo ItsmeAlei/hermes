@@ -989,7 +989,12 @@ function Show-ProgressWindow {
             } finally {
                 $grad.Dispose()
             }
-            $dotBrush = New-Object System.Drawing.SolidBrush($back)
+            $bgColor = if ($sender -and $sender.BackColor -and -not $sender.BackColor.IsEmpty) {
+                $sender.BackColor
+            } else {
+                [System.Drawing.ColorTranslator]::FromHtml("#1E1E1E")
+            }
+            $dotBrush = New-Object System.Drawing.SolidBrush($bgColor)
             try {
                 $g.FillEllipse($dotBrush, [float]37.5, [float]16.5, [float]9.2, [float]9.2)
             } finally {

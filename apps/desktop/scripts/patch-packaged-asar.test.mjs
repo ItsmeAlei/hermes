@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -52,13 +52,17 @@ describe('patchPackagedAsar', () => {
 
     expect(await patchPackagedAsar({ liveAsar, dist, outAsar: join(out, 'app.asar'), scratch: root })).toBe(true)
 
-    const entries = asar.listPackage(join(out, 'app.asar'), { isPack: false })
+    const entries = asar.listPackage(join(out, 'app.asar'), { isPack: false }).map(e => e.replaceAll('\\', '/'))
     expect(entries).toContain('/dist/assets/new-2.js')
     expect(entries).not.toContain('/dist/assets/old-1.js')
     expect(asar.extractFile(join(out, 'app.asar'), 'package.json').toString()).toContain('"processed":true')
     // dist/** is unpacked: Electron reads it from app.asar.unpacked, as electron-builder ships it.
     expect(readFileSync(join(out, 'app.asar.unpacked/dist/electron-main.mjs'), 'utf8')).toBe('main v2')
     expect(asar.statFile(join(out, 'app.asar'), 'dist/electron-main.mjs').unpacked).toBe(true)
+    expect(statSync(join(out, 'app.asar.unpacked/dist/electron-main.mjs')).ino).toBe(
+      statSync(join(dist, 'electron-main.mjs')).ino,
+    )
+    expect(asar.statFile(join(out, 'app.asar'), 'dist/electron-main.mjs').integrity?.algorithm).toBe('SHA256')
     expect(existsSync(join(out, 'app.asar.unpacked/package.json'))).toBe(false)
   })
 
