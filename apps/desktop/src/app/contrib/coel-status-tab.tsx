@@ -6,6 +6,7 @@ import type { SessionInfo } from '@/types/hermes'
 
 import { getCronJobs } from '@/api/cron'
 import { $cronSessions, $sessions } from '@/store/session'
+import { $sessionStates, isLiveTurnAwaitingEvents } from '@/store/session-states'
 
 /**
  * COEL background-run indicator. The sidebar strip carries an unclickable
@@ -53,10 +54,12 @@ let pollStarted = false
 
 const namesCoel = (row: SessionInfo) => /coel/i.test(row.title ?? '')
 
-/** Any listed coel session the backend still counts as active (its rolling
- *  activity window — a run inside a long tool call stays lit). */
-const $sessionCoelRunning = computed([$sessions, $cronSessions], (rows, cronRows) =>
-  [...rows, ...cronRows].some(row => namesCoel(row) && row.is_active)
+/** A coel session is "running" only while it holds a live turn — the busy
+ *  state the gateway pushes per session (`isLiveTurnAwaitingEvents`), not the
+ *  rolling is_active window, which stays lit ~5 min after a turn ends and
+ *  read green over an idle coel. */
+const $sessionCoelRunning = computed([$sessions, $cronSessions, $sessionStates], (rows, cronRows, states) =>
+  [...rows, ...cronRows].some(row => namesCoel(row) && isLiveTurnAwaitingEvents(states[row.id]))
 )
 
 export const $coelRunning = computed([$cronLedgerRunning, $sessionCoelRunning], (ledger, sessions) => ledger || sessions)
