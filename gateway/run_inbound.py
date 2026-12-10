@@ -1551,7 +1551,11 @@ class GatewayInboundMixin(
         # See agent/image_routing.py. Offloaded to a thread: the decision does blocking network I/O
         # (models.dev fetch on cache miss, Ollama /api/show probe) that would stall the event loop.
         _img_mode = await asyncio.to_thread(
-            self._decide_image_input_mode, source=source, session_key=session_key,
+            self._decide_image_input_mode,
+            source=source,
+            session_key=session_key,
+            message_text=message_text,
+            image_count=len(image_paths),
         )
         if _img_mode == "native":
             self._session_state(session_key).persistent.native_image_paths = list(image_paths)
@@ -1568,9 +1572,23 @@ class GatewayInboundMixin(
         # runtime explicitly rather than consulting process-global compatibility mirrors.
         vision_runtime = None
         try:
-            turn_model, runtime_kwargs = self._resolve_session_agent_runtime(
-                source=source, session_key=session_key,
-            )
+            turn_model, runtime_kwargs = None, None
+            if source is not None and source.platform == Platform.TELEGRAM:
+                from gateway.telegram_auto import resolve_telegram_auto_route
+
+                tg_route = resolve_telegram_auto_route(
+                    source=source,
+                    session_key=session_key,
+                    message=message_text,
+                    image_count=len(image_paths),
+                )
+                if tg_route is not None:
+                    turn_model = tg_route.model
+                    runtime_kwargs = tg_route.runtime_kwargs
+            if not turn_model:
+                turn_model, runtime_kwargs = self._resolve_session_agent_runtime(
+                    source=source, session_key=session_key,
+                )
             vision_runtime = {**(runtime_kwargs or {}), "model": turn_model}
         except Exception:
             logger.debug("vision enrichment: session runtime resolution failed", exc_info=True)
@@ -1893,7 +1911,7 @@ class GatewayInboundMixin(
     def _decide_image_input_mode(
         self, *, source: Optional[SessionSource] = None, session_key: Optional[str] = None,
         user_config: Optional[dict] = None, provider: Optional[str] = None,
-        model: Optional[str] = None,
+        model: Optional[str] = None, message_text: str = "", image_count: int = 1,
     ) -> str:
         """Resolve image-input routing (``"native"`` / ``"text"``) for the effective model this turn
         (see agent/image_routing.py). Sessions can carry /model overrides and this runs before AIAgent
@@ -1911,9 +1929,24 @@ class GatewayInboundMixin(
 
             if (not resolved_provider or not resolved_model) and (source is not None or session_key):
                 try:
-                    turn_model, runtime_kwargs = self._resolve_session_agent_runtime(
-                        source=source, session_key=session_key, user_config=cfg,
-                    )
+                    turn_model, runtime_kwargs = None, None
+                    if source is not None and source.platform == Platform.TELEGRAM:
+                        from gateway.telegram_auto import resolve_telegram_auto_route
+
+                        tg_route = resolve_telegram_auto_route(
+                            source=source,
+                            session_key=session_key,
+                            message=message_text,
+                            user_config=cfg,
+                            image_count=max(1, image_count),
+                        )
+                        if tg_route is not None:
+                            turn_model = tg_route.model
+                            runtime_kwargs = tg_route.runtime_kwargs
+                    if not turn_model:
+                        turn_model, runtime_kwargs = self._resolve_session_agent_runtime(
+                            source=source, session_key=session_key, user_config=cfg,
+                        )
                     rk = runtime_kwargs if isinstance(runtime_kwargs, dict) else {}
                     if not resolved_model and isinstance(turn_model, str):
                         resolved_model = turn_model.strip()

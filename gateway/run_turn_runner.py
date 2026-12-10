@@ -1466,33 +1466,72 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         if room is not None:
             max_iterations = room.max_iterations
             ctx.enabled_toolsets = list(room.enabled_toolsets)
+        telegram_auto_route = None
+        if ctx.source is not None and ctx.source.platform == Platform.TELEGRAM:
+            from gateway.telegram_auto import resolve_telegram_auto_route
+
+            _tg_native_images = 0
+            _tg_state = runner._peek_session_state(ctx.session_key) if ctx.session_key else None
+            if _tg_state is not None:
+                _tg_native_images = len(getattr(_tg_state.persistent, "native_image_paths", None) or ())
+            telegram_auto_route = resolve_telegram_auto_route(
+                source=ctx.source,
+                session_key=ctx.session_key,
+                message=ctx.message or "",
+                history=ctx.history,
+                user_config=ctx.user_config,
+                image_count=_tg_native_images,
+            )
+
         try:
-            model, runtime_kwargs = runner._resolve_session_agent_runtime(
-                source=ctx.source, session_key=ctx.session_key, user_config=ctx.user_config,
-            )
-            # Stashed by _resolve_session_agent_runtime when the primary's credentials failed and a
-            # fallback was resolved before any agent exists (#74349); one-shot per turn.
-            pending_fallback_notice = getattr(runner, "_pre_agent_fallback_notice", None)
-            runner._pre_agent_fallback_notice = None
-            from agent.primary_auth_fallback import failure_for_route, route_snapshot, take_pending_primary_auth_failure
-            pending_primary_auth = take_pending_primary_auth_failure()
-            resolved_route = route_snapshot(runtime_kwargs)
-            from gateway.session_api_turn import prepare_api_runtime
-            model, runtime_kwargs = prepare_api_runtime(model, runtime_kwargs)
-            if policy and policy.model and not pending_fallback_notice:
-                # The frozen route's model, unless resolution just fell back: the fallback entry's
-                # model is the one this agent must send (#112600).
-                from gateway.session_authorities import active_authority
-                model = policy.current_model(active_authority(runner))
-            # The classic CLI's `/model --once` / `/moa`: this admission only, nothing persisted.
-            from gateway.session_cli_turn import one_turn_route
-            model, runtime_kwargs = one_turn_route(self, policy, model, runtime_kwargs)
-            # Another route runs (an API caller's or a one-turn override): its refusals are its own.
-            pending_primary_auth = failure_for_route(pending_primary_auth, resolved_route, runtime_kwargs)
-            logger.debug(
-                "run_agent resolved: model=%s provider=%s session=%s",
-                model, runtime_kwargs.get("provider"), ctx.session_key or "",
-            )
+            if telegram_auto_route is not None:
+                model = telegram_auto_route.model
+                runtime_kwargs = telegram_auto_route.runtime_kwargs
+                pending_fallback_notice = None
+                from agent.primary_auth_fallback import (
+                    failure_for_route,
+                    route_snapshot,
+                    take_pending_primary_auth_failure,
+                )
+                pending_primary_auth = take_pending_primary_auth_failure()
+                resolved_route = route_snapshot(runtime_kwargs)
+                pending_primary_auth = failure_for_route(pending_primary_auth, resolved_route, runtime_kwargs)
+                logger.info(
+                    "Telegram auto route: model=%s provider=%s task=%s/%s effort=%s session=%s",
+                    model,
+                    runtime_kwargs.get("requested_provider") or runtime_kwargs.get("provider"),
+                    telegram_auto_route.task_kind,
+                    telegram_auto_route.complexity,
+                    telegram_auto_route.effort,
+                    ctx.session_key or "",
+                )
+            else:
+                model, runtime_kwargs = runner._resolve_session_agent_runtime(
+                    source=ctx.source, session_key=ctx.session_key, user_config=ctx.user_config,
+                )
+                # Stashed by _resolve_session_agent_runtime when the primary's credentials failed and a
+                # fallback was resolved before any agent exists (#74349); one-shot per turn.
+                pending_fallback_notice = getattr(runner, "_pre_agent_fallback_notice", None)
+                runner._pre_agent_fallback_notice = None
+                from agent.primary_auth_fallback import failure_for_route, route_snapshot, take_pending_primary_auth_failure
+                pending_primary_auth = take_pending_primary_auth_failure()
+                resolved_route = route_snapshot(runtime_kwargs)
+                from gateway.session_api_turn import prepare_api_runtime
+                model, runtime_kwargs = prepare_api_runtime(model, runtime_kwargs)
+                if policy and policy.model and not pending_fallback_notice:
+                    # The frozen route's model, unless resolution just fell back: the fallback entry's
+                    # model is the one this agent must send (#112600).
+                    from gateway.session_authorities import active_authority
+                    model = policy.current_model(active_authority(runner))
+                # The classic CLI's `/model --once` / `/moa`: this admission only, nothing persisted.
+                from gateway.session_cli_turn import one_turn_route
+                model, runtime_kwargs = one_turn_route(self, policy, model, runtime_kwargs)
+                # Another route runs (an API caller's or a one-turn override): its refusals are its own.
+                pending_primary_auth = failure_for_route(pending_primary_auth, resolved_route, runtime_kwargs)
+                logger.debug(
+                    "run_agent resolved: model=%s provider=%s session=%s",
+                    model, runtime_kwargs.get("provider"), ctx.session_key or "",
+                )
         except Exception as exc:
             # Model/credential resolution failed before the turn began; the raw text (URLs, status
             # codes) belongs in the log, and the chat gets the commands that fix it. The result is
@@ -1507,10 +1546,13 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         from gateway.session_authorities import active_authority
         from gateway.session_worker_construct import session_routing
         pr = session_routing(active_authority(runner), policy) if policy else runner._provider_routing
-        reasoning_config = (policy.current_reasoning_config(runner, ctx.session_key) if policy else
-            runner._resolve_session_reasoning_config(source=ctx.source, session_key=ctx.session_key, model=model))
-        from gateway.session_cli_turn import one_turn_reasoning
-        reasoning_config = one_turn_reasoning(self, reasoning_config)  # `/model --once --reasoning X`
+        if telegram_auto_route is not None:
+            reasoning_config = telegram_auto_route.reasoning_config
+        else:
+            reasoning_config = (policy.current_reasoning_config(runner, ctx.session_key) if policy else
+                runner._resolve_session_reasoning_config(source=ctx.source, session_key=ctx.session_key, model=model))
+            from gateway.session_cli_turn import one_turn_reasoning
+            reasoning_config = one_turn_reasoning(self, reasoning_config)  # `/model --once --reasoning X`
         service_tier = (policy.current_service_tier(runner, ctx.session_key) if policy else
             runner._resolve_session_service_tier(source=ctx.source, session_key=ctx.session_key))
         from gateway.session_api_turn import api_execution

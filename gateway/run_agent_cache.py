@@ -427,6 +427,10 @@ class GatewayAgentCacheMixin:
             store = getattr(self, attr, None)
             if isinstance(store, dict):
                 store.pop(session_key, None)
+        with suppress(Exception):
+            from gateway.telegram_auto import clear_telegram_auto_state
+
+            clear_telegram_auto_state(session_key)
         self._clear_session_boundary_security_state(session_key)
         logger.debug("Cleared conversation scope for %s (%s)", session_key, reason)
 

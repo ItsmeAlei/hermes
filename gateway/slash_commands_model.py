@@ -15,6 +15,7 @@ import logging
 from typing import Any, Optional
 
 from agent.i18n import t
+from gateway.config import Platform
 from gateway.platforms.event import MessageEvent
 from hermes_cli.config import atomic_config_write
 from utils import base_url_host_matches
@@ -599,9 +600,44 @@ class GatewayModelCommandsMixin:
             event=event, command="model", title=warning.title, message=message, handler=_on_cost_confirm,
         )
 
+    def _telegram_auto_locked_reply(self, event: MessageEvent, *, command_name: str) -> Optional[str]:
+        if event.source is None or event.source.platform != Platform.TELEGRAM:
+            return None
+        from gateway.run import _hermes_home, _load_gateway_config
+        from gateway.telegram_auto import get_telegram_auto_state, list_openuncensored_candidates
+
+        profile_home = None
+        if getattr(getattr(self, "config", None), "multiplex_profiles", False):
+            profile_home = self._resolve_profile_home_for_source(event.source)
+        cfg_path = (profile_home or _hermes_home) / "config.yaml"
+        try:
+            cfg = _load_gateway_config(config_path=cfg_path)
+        except Exception:
+            cfg = {}
+        provider_slug, candidates = list_openuncensored_candidates(cfg)
+        if not candidates:
+            return None
+
+        session_key = self._session_key_for_source(event.source)
+        state = get_telegram_auto_state(session_key)
+        lines = [
+            f"Telegram bot is locked to Auto mode (OpenUncensored models only) with Auto effort — `/{command_name}` overrides are disabled.",
+            f"Pool: {len(candidates)} OpenUncensored model(s) via `{provider_slug or 'custom:openuncensored'}`.",
+        ]
+        if state is not None:
+            effort_label = state.effort or "auto"
+            lines.append(
+                f"Last turn: `{state.model}` (task={state.task_kind}/{state.complexity}, effort={effort_label})."
+            )
+        return "\n".join(lines)
+
     async def _handle_model_command(self, event: MessageEvent) -> Optional[str]:
         """Handle /model command — switch model. Taken under the switch lock BEFORE the first await so
         concurrent commands commit in issue order (see ``_model_switch_lock``)."""
+        if event.source is not None and event.source.platform == Platform.TELEGRAM:
+            locked = await asyncio.to_thread(self._telegram_auto_locked_reply, event, command_name="model")
+            if locked is not None:
+                return locked
         from hermes_cli.codex_runtime_switch import runtime_flag_args
         if (runtime_args := runtime_flag_args(event.get_command_args())) is not None:
             # The access gate admitted /model; the runtime write is its own ``model-runtime`` permission.
@@ -1002,6 +1038,17 @@ class GatewayModelCommandsMixin:
 
         raw_args = event.get_command_args().strip()
         args, persist_global = self._parse_reasoning_command_args(raw_args)
+        if event.source is not None and event.source.platform == Platform.TELEGRAM:
+            # Allow display toggle (/reasoning show | hide) on Telegram, while locking effort to Auto.
+            if args in ("show", "hide"):
+                _tg_source = await asyncio.to_thread(self._normalize_source_for_session_key, event.source)
+                _tg_key = self._session_key_for_source(_tg_source)
+                return self._apply_reasoning_selection(
+                    _tg_key, _platform_config_key(event.source.platform), args, persist_global=persist_global,
+                )
+            locked = await asyncio.to_thread(self._telegram_auto_locked_reply, event, command_name="reasoning")
+            if locked is not None:
+                return locked
         profile_home = None
         if getattr(getattr(self, "config", None), "multiplex_profiles", False):
             profile_home = self._resolve_profile_home_for_source(event.source)
