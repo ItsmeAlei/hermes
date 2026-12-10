@@ -864,6 +864,14 @@ def get_skill_desc_limit() -> int:
     return max(SKILL_PROMPT_DESC_LIMIT, min(val, _SKILL_PROMPT_DESC_LIMIT_MAX))
 
 
+def skill_index_names_only() -> bool:
+    """True when skills.index_mode is ``names_only``: the system-prompt index lists skill names without
+    descriptions (a large skill tree's index is otherwise tens of thousands of tokens on every API call).
+    Anything else, unset included, keeps descriptions. Read per call so each served profile gets its own mode."""
+    val = _skills_cfg_get("index_mode")
+    return isinstance(val, str) and val.strip().lower() == "names_only"
+
+
 def _normalize_skill_description(frontmatter: dict[str, Any]) -> str:
     """Normalize a skill's description field for comparison/truncation."""
     raw_desc = frontmatter.get("description", "")

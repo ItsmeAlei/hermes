@@ -953,6 +953,15 @@ skills:
 
 Longer rows cost prompt tokens on every session (about one token per four extra characters, per skill whose description is longer than 60). `skill_manage`, `/learn` and the curator use the same width, so the agent may write descriptions up to it. Bundled skills still follow the 60-character authoring standard. Applies to new sessions; agent-scoped.
 
+With a very large skill tree the index itself becomes the biggest part of every request: a thousand skills at the default width is roughly 25k tokens sent on every API call. `index_mode: names_only` lists each skill by name only:
+
+```yaml
+skills:
+  index_mode: names_only   # default: full
+```
+
+Every skill stays listed and loads with `skill_view(name)` as usual; the model just picks from names instead of descriptions, so pick-by-description gets coarser. `index_desc_limit` has no effect in this mode. Applies to new sessions; agent-scoped.
+
 ### Guard on agent-created skill writes
 
 When the agent uses `skill_manage` to create, edit, patch, or delete a skill, Hermes can optionally scan the new/updated content for dangerous keyword patterns (credential harvesting, obvious prompt injection, exfil instructions). The scanner is **off by default** — real agent workflows that legitimately touch `~/.ssh/` or mention `$OPENAI_API_KEY` were tripping the heuristic too often. Turn it back on if you want the scanner to prompt you before the agent's skill writes land:

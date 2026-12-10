@@ -83,6 +83,29 @@ def test_index_desc_limit_widens_the_index_and_rebuilds_a_stale_snapshot(monkeyp
     assert release_row(fresh_process=True).endswith("...")
 
 
+def test_index_mode_names_only_lists_every_skill_without_descriptions(monkeypatch, tmp_path):
+    """skills.index_mode: names_only keeps every name loadable but drops descriptions, renders the same bytes
+    on every rebuild (prefix cache), and flipping back restores descriptions (no stale LRU entry)."""
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    skills = tmp_path / "skills"
+    _skill(skills, "creative/ascii-art", "ASCII art banners.")
+    _skill(skills, "creative/pixel-art", "Pixel art sprites.")
+    _skill(skills, "github/hermes-release", LONG)
+    config = tmp_path / "config.yaml"
+    full = build_skills_system_prompt()
+
+    config.write_text("skills:\n  index_mode: names_only\n", encoding="utf-8")
+    slim = build_skills_system_prompt()
+    assert index_entries(slim) == {"ascii-art": "    - ascii-art", "pixel-art": "    - pixel-art",
+                                   "hermes-release": "  - hermes-release"}
+    assert "ASCII art banners" not in slim and LONG[:30] not in slim
+    clear_skills_system_prompt_cache(clear_snapshot=True)
+    assert build_skills_system_prompt() == slim
+
+    config.write_text("skills:\n  index_mode: full\n", encoding="utf-8")
+    assert build_skills_system_prompt() == full
+
+
 @contextlib.contextmanager
 def _without_modules(*names: str):
     saved = []
