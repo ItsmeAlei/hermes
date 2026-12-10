@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '@/i18n'
+import { $doNotDisturb, resetDoNotDisturbForTest } from '@/store/do-not-disturb'
 import { dispatchNativeNotification } from '@/store/native-notifications'
 import {
   $notificationHistory,
@@ -11,11 +12,12 @@ import {
 } from '@/store/notification-history'
 import { dismissNotification, notify } from '@/store/notifications'
 
-import { NotificationHistoryBell } from './notification-history-bell'
+import { DoNotDisturbButton, NotificationHistoryBell } from './notification-history-bell'
 
 function renderBell() {
   return render(
     <I18nProvider configClient={null} initialLocale="en">
+      <DoNotDisturbButton />
       <NotificationHistoryBell />
     </I18nProvider>
   )
@@ -23,12 +25,14 @@ function renderBell() {
 
 beforeEach(() => {
   window.localStorage.clear()
+  resetDoNotDisturbForTest()
   $notificationHistory.set([])
   $notificationHistorySeenAt.set(0)
 })
 
 afterEach(() => {
   cleanup()
+  resetDoNotDisturbForTest()
   clearNotificationHistory()
   window.localStorage.clear()
   vi.restoreAllMocks()
@@ -65,5 +69,32 @@ describe('NotificationHistoryBell', () => {
 
     fireEvent.click(screen.getByTestId('notification-history-clear'))
     expect(screen.getByTestId('notification-history-empty')).toBeTruthy()
+  })
+
+  it('toggles Do Not Disturb next to the bell and closes open response popups', () => {
+    const closeResponsePopup = vi.fn().mockResolvedValue(true)
+
+    window.hermesDesktop = {
+      ...window.hermesDesktop,
+      closeResponsePopup
+    } as typeof window.hermesDesktop
+
+    renderBell()
+
+    const dndBtn = screen.getByTestId('titlebar-dnd-toggle')
+
+    expect(dndBtn.getAttribute('aria-pressed')).toBe('false')
+    expect($doNotDisturb.get()).toBe(false)
+
+    fireEvent.click(dndBtn)
+    expect(dndBtn.getAttribute('aria-pressed')).toBe('true')
+    expect($doNotDisturb.get()).toBe(true)
+    expect(window.localStorage.getItem('hermes:do-not-disturb.v1')).toBe('true')
+    expect(closeResponsePopup).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(dndBtn)
+    expect(dndBtn.getAttribute('aria-pressed')).toBe('false')
+    expect($doNotDisturb.get()).toBe(false)
+    expect(window.localStorage.getItem('hermes:do-not-disturb.v1')).toBe('false')
   })
 })

@@ -4,6 +4,8 @@
  * and stay smoothly synced until the turn finishes.
  */
 
+import { isDoNotDisturbEnabled } from '@/store/do-not-disturb'
+
 const ENABLED_STORAGE_KEY = 'hermes:response-popup-enabled'
 const STREAM_FLUSH_MS = 60
 
@@ -20,6 +22,10 @@ const activeTurns = new Map<string, ActivePopupTurn>()
 let turnSequence = 0
 
 export function isResponsePopupEnabled(): boolean {
+  if (isDoNotDisturbEnabled()) {
+    return false
+  }
+
   try {
     if (typeof localStorage === 'undefined') {
       return true

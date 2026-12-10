@@ -12,6 +12,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { $doNotDisturb, toggleDoNotDisturb } from '@/store/do-not-disturb'
 import {
   $notificationHistory,
   $notificationHistorySeenAt,
@@ -213,5 +214,47 @@ export function NotificationHistoryBell({ portal = false }: { portal?: boolean }
         <NotificationHistoryList seenCutoff={seenCutoff} />
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * Titlebar Do Not Disturb toggle placed directly beside the notifications bell:
+ * mutes both floating response popups and corner/OS notification popups while
+ * continuing to record notifications in bell history.
+ */
+export function DoNotDisturbButton({
+  portal = false,
+  testId = 'titlebar-dnd-toggle'
+}: {
+  portal?: boolean
+  testId?: string
+}): ReactElement {
+  const dnd = useStore($doNotDisturb)
+  const label = dnd ? 'Do Not Disturb: On (popups paused)' : 'Do Not Disturb: Off (mute popups)'
+  const className = cn(
+    portal ? 'portal-chrome-button' : [titlebarButtonClass, 'bg-transparent'],
+    'select-none',
+    dnd ? 'bg-amber-500/15 text-amber-500 hover:bg-amber-500/20 hover:text-amber-400' : undefined
+  )
+
+  return (
+    <Tip label={label} placement="toolbar">
+      <Button
+        aria-label={label}
+        aria-pressed={dnd}
+        className={className}
+        data-testid={testId}
+        onClick={() => {
+          triggerHaptic('selection')
+          toggleDoNotDisturb()
+        }}
+        onPointerDown={event => event.stopPropagation()}
+        size="icon-titlebar"
+        type="button"
+        variant="ghost"
+      >
+        <TitlebarIcon name="bell-slash" />
+      </Button>
+    </Tip>
   )
 }

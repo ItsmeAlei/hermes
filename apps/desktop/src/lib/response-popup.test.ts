@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resetDoNotDisturbForTest, setDoNotDisturb } from '@/store/do-not-disturb'
+
 import {
   appendResponsePopupDelta,
   beginResponsePopupTurn,
@@ -92,6 +94,17 @@ describe('response-popup renderer coordinator', () => {
     appendResponsePopupDelta('s2', 'World')
     completeResponsePopupTurn('s2', { status: 'done', text: 'World' })
     expect(showResponsePopup).not.toHaveBeenCalled()
+
+    setResponsePopupEnabled(true)
+    setDoNotDisturb(true)
+    beginResponsePopupTurn('s2-dnd', { question: 'Hello', turnId: 't2d' })
+    appendResponsePopupDelta('s2-dnd', 'Suppressed')
+    sealResponsePopupInterim('s2-dnd', 'Suppressed interim')
+    completeResponsePopupTurn('s2-dnd', { status: 'done', text: 'Suppressed' })
+    expect(showResponsePopup).not.toHaveBeenCalled()
+
+    setDoNotDisturb(false)
+    resetDoNotDisturbForTest()
   })
 
   it('surfaces error text with error status when a turn fails', () => {

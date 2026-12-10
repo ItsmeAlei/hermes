@@ -4,7 +4,7 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
-import { NotificationHistoryList } from '@/components/notification-history-bell'
+import { DoNotDisturbButton, NotificationHistoryList } from '@/components/notification-history-bell'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -134,7 +134,10 @@ export function NotificationBell() {
         tabIndex={-1}
         variant="menu"
       >
-        <h2 className="discovery-tray-title">{copy.tray.heading}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="discovery-tray-title m-0">{copy.tray.heading}</h2>
+          <DoNotDisturbButton portal testId="portal-dnd-toggle" />
+        </div>
         {listed.length === 0 && history.length === 0 ? (
           <p className="discovery-tray-empty">{copy.tray.empty}</p>
         ) : (

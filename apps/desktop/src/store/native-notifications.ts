@@ -7,6 +7,7 @@ import { isBrowserHostedDesktop } from '@/lib/platform'
 import { persistString, storedString } from '@/lib/storage'
 
 import { recordFeatureToggle } from './desktop-metrics'
+import { isDoNotDisturbEnabled } from './do-not-disturb'
 import { $gateway } from './gateway'
 import { $hapticsMuted } from './haptics'
 import { type NotificationHistoryKind, recordNotificationHistory } from './notification-history'
@@ -360,6 +361,10 @@ export function dispatchNativeNotification(input: NativeNotificationInput): bool
     source: 'native',
     ...(body ? { title } : {})
   })
+
+  if (isDoNotDisturbEnabled()) {
+    return false
+  }
 
   void window.hermesDesktop?.notify?.({
     actions: input.actions,

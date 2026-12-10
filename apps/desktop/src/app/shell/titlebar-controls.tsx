@@ -7,7 +7,7 @@ import { hudTargetSessionId } from '@/app/hud/handoff'
 import { $widthClass } from '@/app/redesign/breakpoints'
 import { $developerToolShown, toggleDeveloperToolPanel } from '@/app/redesign/developer-tool-panel'
 import { PortalBandAgentSettings } from '@/app/redesign/portal-agent-settings'
-import { NotificationHistoryBell } from '@/components/notification-history-bell'
+import { DoNotDisturbButton, NotificationHistoryBell } from '@/components/notification-history-bell'
 import { togglePaneReveal } from '@/components/pane-shell'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
 import { $narrowOverlayPaneIds } from '@/components/pane-shell/narrow-overlay-state'
@@ -603,7 +603,12 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
       >
         {visibleLeftTools.map(tool => (
           <Fragment key={tool.id}>
-            {tool.id === 'settings' ? <NotificationHistoryBell portal={portal} /> : null}
+            {tool.id === 'settings' ? (
+              <>
+                <DoNotDisturbButton portal={portal} />
+                <NotificationHistoryBell portal={portal} />
+              </>
+            ) : null}
             <TitlebarToolButton navigate={navigate} portal={portal} tool={tool} />
           </Fragment>
         ))}
@@ -630,7 +635,12 @@ function ClassicTitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
       >
         {visibleSystemTools.map(tool => (
           <Fragment key={tool.id}>
-            {tool.id === 'settings' ? <NotificationHistoryBell portal={portal} /> : null}
+            {tool.id === 'settings' ? (
+              <>
+                <DoNotDisturbButton portal={portal} />
+                <NotificationHistoryBell portal={portal} />
+              </>
+            ) : null}
             <TitlebarToolButton navigate={navigate} portal={portal} tool={tool} />
           </Fragment>
         ))}
