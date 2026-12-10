@@ -7,9 +7,12 @@ import type { WorkArea } from './notification-popup'
  *
  * Spawns at the top-right of the Hermes window, stays focus-free (`showInactive`),
  * and can be dragged freely outside Hermes (or onto another display) by its header.
- * Moving a popup leaves it pinned where the user placed it; subsequent questions
- * reuse an un-dragged top-right popup or open a fresh one without snapping back
- * any popup the user dragged away.
+ * Dragging is driven from the main process (cursor tracking) rather than
+ * `-webkit-app-region: drag`, which Windows ignored on this frameless, always-on-top,
+ * shown-inactive popup.
+ * Only ONE popup window ever exists: a new answer loads inside the open popup
+ * (wherever the user dragged it) instead of spawning another window. The turn it
+ * replaced is retired so its late stream updates can't take the popup back.
  */
 
 export interface ResponsePopupPayload {
@@ -26,13 +29,19 @@ export const RESPONSE_POPUP_MIN_WIDTH = 280
 export const RESPONSE_POPUP_MIN_HEIGHT = 160
 export const RESPONSE_POPUP_MARGIN = 16
 export const RESPONSE_POPUP_TOP_OFFSET = 48
-export const RESPONSE_POPUP_MAX_OPEN = 4
+export const RESPONSE_POPUP_MAX_OPEN = 1
 export const RESPONSE_POPUP_DRAG_THRESHOLD_PX = 12
 
 const CLOSE_URL = 'hermes-response-popup:close'
 const FOCUS_URL = 'hermes-response-popup:focus'
 const COPY_URL = 'hermes-response-popup:copy'
 const TOGGLE_PIN_URL = 'hermes-response-popup:toggle-pin'
+const DRAG_START_URL = 'hermes-response-popup:drag-start'
+const DRAG_END_URL = 'hermes-response-popup:drag-end'
+
+const DRAG_TICK_MS = 16
+// Safety net: stop following the cursor if the page never reports the mouse-up.
+const DRAG_MAX_MS = 60_000
 
 const MAX_DISMISSED_KEYS = 64
 
@@ -67,7 +76,8 @@ export function responsePopupHtml(): string {
 html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
 .shell{position:relative;display:flex;flex-direction:column;height:100%;border:1px solid rgba(255,255,255,.12);border-top:2px solid #55a583;background:linear-gradient(180deg,#151923 0%,#10141d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .shell.error{border-top-color:#e5534b}
-.header{-webkit-app-region:drag;display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px 0 12px;background:linear-gradient(180deg,#1e2433 0%,#171c27 100%);border-bottom:1px solid rgba(255,255,255,.08);user-select:none;flex:none;cursor:grab}
+.header{display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px 0 12px;background:linear-gradient(180deg,#1e2433 0%,#171c27 100%);border-bottom:1px solid rgba(255,255,255,.08);user-select:none;flex:none;cursor:grab;touch-action:none}
+.shell.dragging .header,.shell.dragging .question{cursor:grabbing}
 .brand{display:flex;align-items:center;gap:8px;min-width:0}
 .grip{width:10px;height:14px;opacity:.45;flex:none;background-image:radial-gradient(rgba(255,255,255,.8) 1px,transparent 1px);background-size:4px 4px}
 .dot{width:8px;height:8px;border-radius:999px;background:#55a583;box-shadow:0 0 8px rgba(85,165,131,.75);flex:none}
@@ -83,7 +93,7 @@ html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Seg
 .btn.active{background:rgba(85,165,131,.18);border-color:rgba(85,165,131,.45);color:#8be0bc}
 .btn.close{font-size:12px;padding:3px 7px}
 .btn.close:hover{background:rgba(229,83,75,.22);border-color:rgba(229,83,75,.42);color:#ff948e}
-.question{flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;background:rgba(255,255,255,.025);border-bottom:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#9fb0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.question{cursor:grab;user-select:none;touch-action:none;flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;background:rgba(255,255,255,.025);border-bottom:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#9fb0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .question strong{color:#dbe6f0;font-weight:600}
 .body{-webkit-app-region:no-drag;flex:1;overflow-y:auto;padding:13px 15px 15px;font-size:13px;line-height:1.56;color:#e5e9f0;user-select:text;word-wrap:break-word;overflow-wrap:anywhere}
 .body::-webkit-scrollbar{width:7px}
@@ -129,6 +139,30 @@ const pinBtn = document.getElementById('pin-btn')
 const focusBtn = document.getElementById('focus-btn')
 const closeBtn = document.getElementById('close-btn')
 let copyTimer = null
+let dragging = false
+
+const endDrag = () => {
+  if (!dragging) return
+  dragging = false
+  shell.classList.remove('dragging')
+  location.href = '${DRAG_END_URL}'
+}
+const startDrag = e => {
+  if (e.button !== 0 || (e.target && e.target.closest && e.target.closest('.actions'))) return
+  e.preventDefault()
+  try { e.currentTarget.setPointerCapture(e.pointerId) } catch {}
+  dragging = true
+  shell.classList.add('dragging')
+  location.href = '${DRAG_START_URL}'
+}
+for (const handle of [document.getElementById('header'), questionEl]) {
+  if (!handle || !handle.addEventListener) continue
+  handle.addEventListener('pointerdown', startDrag)
+  handle.addEventListener('pointerup', endDrag)
+  handle.addEventListener('pointercancel', endDrag)
+  handle.addEventListener('lostpointercapture', endDrag)
+}
+if (window.addEventListener) window.addEventListener('blur', endDrag)
 
 const esc = s => String(s)
   .replace(/&/g, '&amp;')
@@ -195,7 +229,7 @@ window.__hermesResponsePin = pinned => {
 window.__hermesResponseUpdate = payload => {
   if (!payload || typeof payload !== 'object') return
   const status = payload.status === 'error' ? 'error' : payload.status === 'done' ? 'done' : 'streaming'
-  shell.className = 'shell ' + status
+  shell.className = 'shell ' + status + (dragging ? ' dragging' : '')
   statusEl.textContent = status === 'error' ? 'Error' : status === 'done' ? 'Ready' : 'Replying'
   const q = String(payload.question || '').trim()
   if (q) {
@@ -322,16 +356,18 @@ export function createResponsePopupManager({
       return true
     }
 
-    // 2. Reuse an un-dragged top-right popup for the new question so we don't clutter corners.
-    const reusable = open.find(entry => !entry.dragged && !entry.win.isDestroyed())
+    // 2. Single-popup mode: load the new answer inside the open popup, wherever it sits.
+    //    Retire the replaced turn so its remaining stream updates don't flip the popup back.
+    const reusable = open.find(entry => !entry.win.isDestroyed())
     if (reusable) {
+      rememberDismissed(reusable.turnKey)
       reusable.turnKey = payload.turnKey
       reusable.latestPayload = payload
       pushToWindow(reusable)
       return true
     }
 
-    // 3. All open popups were dragged elsewhere by the user (or none open): spawn in top-right of Hermes.
+    // 3. No popup open: spawn one in the top-right of Hermes.
     while (open.length >= RESPONSE_POPUP_MAX_OPEN) {
       const oldest = open.shift()
       if (oldest && !oldest.win.isDestroyed()) {
@@ -383,6 +419,39 @@ export function createResponsePopupManager({
       latestPayload: payload
     }
 
+    let dragTimer: ReturnType<typeof setInterval> | null = null
+    const stopDrag = () => {
+      if (dragTimer) {
+        clearInterval(dragTimer)
+        dragTimer = null
+      }
+    }
+    const startDrag = () => {
+      stopDrag()
+      if (win.isDestroyed()) {
+        return
+      }
+      const start = win.getBounds()
+      const cursor = screen.getCursorScreenPoint()
+      const offsetX = cursor.x - start.x
+      const offsetY = cursor.y - start.y
+      const startedAt = Date.now()
+      dragTimer = setInterval(() => {
+        if (win.isDestroyed() || Date.now() - startedAt > DRAG_MAX_MS) {
+          stopDrag()
+          return
+        }
+        const p = screen.getCursorScreenPoint()
+        const b = win.getBounds()
+        const x = p.x - offsetX
+        const y = p.y - offsetY
+        if (x !== b.x || y !== b.y) {
+          // setBounds with the current size: setPosition can drift the size across mixed-DPI displays on Windows.
+          win.setBounds({ x, y, width: b.width, height: b.height })
+        }
+      }, DRAG_TICK_MS)
+    }
+
     win.on('move', () => {
       if (!entry.shown || win.isDestroyed()) {
         return
@@ -410,6 +479,14 @@ export function createResponsePopupManager({
         }
         return
       }
+      if (url === DRAG_START_URL) {
+        startDrag()
+        return
+      }
+      if (url === DRAG_END_URL) {
+        stopDrag()
+        return
+      }
       if (url === COPY_URL) {
         void clipboard.writeText(entry.latestPayload.text)
         return
@@ -424,6 +501,7 @@ export function createResponsePopupManager({
     })
 
     win.once('closed', () => {
+      stopDrag()
       const idx = open.indexOf(entry)
       if (idx >= 0) {
         open.splice(idx, 1)

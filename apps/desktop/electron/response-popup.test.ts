@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { createdWindows, clipboardWriteText, primaryWorkArea, MockBrowserWindow } = vi.hoisted(() => {
+const { createdWindows, clipboardWriteText, cursorPoint, primaryWorkArea, MockBrowserWindow } = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => void
 
   class SimpleEmitter {
@@ -89,6 +89,11 @@ const { createdWindows, clipboardWriteText, primaryWorkArea, MockBrowserWindow }
       return { ...this.bounds }
     }
 
+    setBounds(next: { height: number; width: number; x: number; y: number }) {
+      this.bounds = { ...next }
+      this.emit('move')
+    }
+
     isDestroyed() {
       return this.destroyed
     }
@@ -134,6 +139,7 @@ const { createdWindows, clipboardWriteText, primaryWorkArea, MockBrowserWindow }
   return {
     createdWindows: created,
     clipboardWriteText: writeText,
+    cursorPoint: { x: 0, y: 0 },
     primaryWorkArea: area,
     MockBrowserWindow: MockBW
   }
@@ -146,7 +152,8 @@ vi.mock('electron', () => ({
   },
   screen: {
     getDisplayMatching: () => ({ workArea: primaryWorkArea }),
-    getPrimaryDisplay: () => ({ workArea: primaryWorkArea })
+    getPrimaryDisplay: () => ({ workArea: primaryWorkArea }),
+    getCursorScreenPoint: () => ({ ...cursorPoint })
   }
 }))
 
@@ -197,7 +204,8 @@ describe('responsePopupHtml', () => {
   it('renders a draggable header, strict CSP, and executable markdown renderer', () => {
     const html = responsePopupHtml()
     expect(html).toContain("default-src 'none'")
-    expect(html).toContain('-webkit-app-region:drag')
+    expect(html).not.toContain('-webkit-app-region:drag')
+    expect(html).toContain('hermes-response-popup:drag-start')
     expect(html).toContain('-webkit-app-region:no-drag')
     expect(html).toContain('window.__hermesResponseUpdate')
     expect(html).toContain('hermes-response-popup:copy')
@@ -281,7 +289,7 @@ describe('createResponsePopupManager', () => {
     expect(popup.isDestroyed()).toBe(true)
   })
 
-  it('spawns a new top-right popup when the previous popup was dragged aside', () => {
+  it('keeps a single popup and loads new answers inside it, even after it was dragged', () => {
     const mainWin = {
       isDestroyed: () => false,
       isMinimized: () => false,
@@ -293,18 +301,25 @@ describe('createResponsePopupManager', () => {
       focusWindow: vi.fn()
     })
 
-    manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'First answer', status: 'done' })
+    manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'First answer', status: 'streaming' })
     expect(createdWindows).toHaveLength(1)
+    const popup = createdWindows[0]
 
-    createdWindows[0].bounds = { x: 1450, y: 400, width: 400, height: 300 }
-    createdWindows[0].emit('move')
+    popup.bounds = { x: 1450, y: 400, width: 400, height: 300 }
+    popup.emit('move')
 
-    manager.showOrUpdate({ turnKey: 's1:t2', sessionId: 's1', text: 'Second answer', status: 'streaming' })
-    expect(createdWindows).toHaveLength(2)
-    expect(createdWindows[0].isDestroyed()).toBe(false)
+    manager.showOrUpdate({ turnKey: 's2:t1', sessionId: 's2', text: 'Second answer', status: 'streaming' })
+    expect(createdWindows).toHaveLength(1)
+    expect(popup.bounds).toEqual({ x: 1450, y: 400, width: 400, height: 300 })
+    expect(popup.webContents.executedScripts.at(-2)).toContain('Second answer')
+
+    // A late update from the replaced turn must not take the popup back.
+    expect(manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'First late', status: 'done' })).toBe(false)
+    expect(popup.webContents.executedScripts.at(-2)).toContain('Second answer')
 
     manager.showOrUpdate({ turnKey: 's1:t3', sessionId: 's1', text: 'Third answer', status: 'done' })
-    expect(createdWindows).toHaveLength(2)
+    expect(createdWindows).toHaveLength(1)
+    expect(popup.webContents.executedScripts.at(-2)).toContain('Third answer')
 
     manager.dispose()
   })
@@ -347,5 +362,36 @@ describe('createResponsePopupManager', () => {
       manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'Copied reply more', status: 'done' })
     ).toBe(false)
     expect(createdWindows).toHaveLength(1)
+  })
+
+  it('drags the popup with the cursor between drag-start and drag-end', () => {
+    vi.useFakeTimers()
+    try {
+      const manager = createResponsePopupManager({ getMainWindow: () => null, focusWindow: vi.fn() })
+      manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'Hi', status: 'done' })
+      const popup = createdWindows[0]
+      const start = { ...popup.bounds }
+      const nav = (url: string) => popup.webContents.emit('will-navigate', { preventDefault: vi.fn() }, url)
+
+      cursorPoint.x = start.x + 30
+      cursorPoint.y = start.y + 10
+      nav('hermes-response-popup:drag-start')
+      cursorPoint.x -= 500
+      cursorPoint.y += 200
+      vi.advanceTimersByTime(20)
+      expect(popup.bounds).toEqual({ ...start, x: start.x - 500, y: start.y + 200 })
+
+      nav('hermes-response-popup:drag-end')
+      cursorPoint.x += 300
+      vi.advanceTimersByTime(50)
+      expect(popup.bounds.x).toBe(start.x - 500)
+
+      // A dragged popup still gets reused for the next answer (single popup).
+      manager.showOrUpdate({ turnKey: 's1:t2', sessionId: 's1', text: 'Next', status: 'done' })
+      expect(createdWindows).toHaveLength(1)
+      manager.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
