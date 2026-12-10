@@ -576,7 +576,8 @@ def _official_update_source(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _legacy_restart_notices(request, monkeypatch):
-    """Keep Telegram's old restart/online text notices in tests (``telegram.status_message`` off).
+    """Keep Telegram's old restart/online text notices in tests (``telegram.status_message`` and
+    ``telegram.task_notifications`` off).
     Tests of the single Online/Offline/Working status message opt in with
     ``@pytest.mark.home_status_message``."""
     if request.node.get_closest_marker("home_status_message"):
@@ -586,6 +587,7 @@ def _legacy_restart_notices(request, monkeypatch):
     except Exception:
         return
     monkeypatch.setattr(home_status, "STATUS_MESSAGE_DEFAULT", False)
+    monkeypatch.setattr(home_status, "TASK_NOTIFICATIONS_DEFAULT", False)
 
 
 @pytest.fixture(autouse=True)

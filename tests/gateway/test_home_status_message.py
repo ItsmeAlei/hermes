@@ -85,3 +85,44 @@ async def test_status_follows_busy_and_idle(tmp_path, monkeypatch):
     assert runner._home_status_desired() == home_status.STATUS_ONLINE
     runner._running_agents["agent:main:telegram:dm:1"] = object()
     assert runner._home_status_desired() == home_status.STATUS_WORKING
+
+
+@pytest.mark.asyncio
+async def test_task_done_message_pings_and_is_not_replaced(tmp_path, monkeypatch):
+    runner, adapter = _runner(tmp_path, monkeypatch)
+    await runner._post_home_status(home_status.STATUS_ONLINE)
+
+    await runner._send_task_done_message("✅ Done: Fix the sidebar")
+    await runner._post_home_status(home_status.STATUS_WORKING)
+
+    assert _texts(adapter) == ["🟢 Online", "✅ Done: Fix the sidebar", "🟡 Working"]
+    done_call = adapter.send.await_args_list[1]
+    assert (done_call.kwargs.get("metadata") or {}).get("notify") is True
+    # Only the status line it replaced is deleted, never the Done message.
+    assert [c.args for c in adapter.delete_message.await_args_list] == [("home-42", "m1")]
+
+
+@pytest.mark.asyncio
+async def test_task_done_message_can_be_turned_off(tmp_path, monkeypatch):
+    runner, adapter = _runner(tmp_path, monkeypatch)
+    runner.config.platforms[Platform.TELEGRAM].extra["task_notifications"] = False
+
+    await runner._send_task_done_message("✅ Done: x")
+
+    adapter.send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_notify_task_finished_schedules_on_the_gateway_loop(tmp_path, monkeypatch):
+    import asyncio
+    runner, adapter = _runner(tmp_path, monkeypatch)
+    runner._gateway_loop = asyncio.get_running_loop()
+    monkeypatch.setattr(gateway_run, "_gateway_runner_ref", lambda: runner)
+
+    await asyncio.to_thread(home_status.notify_task_finished, "Fix the sidebar", "complete")
+    home_status.notify_task_finished("", "error")
+    home_status.notify_task_finished("Stopped one", "interrupted")
+    for _ in range(20):
+        await asyncio.sleep(0.01)
+
+    assert sorted(_texts(adapter)) == sorted(["✅ Done: Fix the sidebar", "⚠️ Failed: Untitled chat"])

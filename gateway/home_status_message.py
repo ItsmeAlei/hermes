@@ -1,5 +1,8 @@
 """One live status message per Telegram home channel: Online, Offline or Working.
 
+Also a separate "✅ Done: <chat>" message when a desktop/TUI task finishes (``telegram.task_notifications:
+false`` turns it off). That one stays in the chat and pings; the status line is posted silently.
+
 Replaces the "♻️ Gateway online", "⚠️ Hermes is restarting" and "♻ Gateway restarted" notices on
 Telegram (on by default; ``telegram.status_message: false`` brings the old notices back). Each new
 status is posted first and the previous status message is deleted after it, so the chat holds one
@@ -35,6 +38,7 @@ OFFLINE_SEND_TIMEOUT_SECONDS = 5.0
 
 # Shipped default for Telegram's ``status_message`` (tests of the old notices patch it off).
 STATUS_MESSAGE_DEFAULT = True
+TASK_NOTIFICATIONS_DEFAULT = True
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -46,13 +50,54 @@ def status_message_enabled(platform: Any, platform_cfg: Any) -> bool:
     Telegram only, on unless its config sets ``status_message: false``."""
     if platform_cfg is None or platform != Platform.TELEGRAM:
         return False
-    raw = (getattr(platform_cfg, "extra", None) or {}).get("status_message", STATUS_MESSAGE_DEFAULT)
+    return _extra_flag(platform_cfg, "status_message", STATUS_MESSAGE_DEFAULT)
+
+
+def _extra_flag(platform_cfg: Any, key: str, default: bool) -> bool:
+    raw = (getattr(platform_cfg, "extra", None) or {}).get(key, default)
     if isinstance(raw, str):
         lowered = raw.strip().lower()
         if lowered in _FALSE:
             return False
         return lowered in _TRUE or not lowered
     return bool(raw)
+
+
+def task_notifications_enabled(platform: Any, platform_cfg: Any) -> bool:
+    """Telegram "Done: <chat>" messages for finished desktop tasks; on unless ``task_notifications: false``."""
+    if platform_cfg is None or platform != Platform.TELEGRAM:
+        return False
+    return _extra_flag(platform_cfg, "task_notifications", TASK_NOTIFICATIONS_DEFAULT)
+
+
+TASK_DONE_TEXT = {"complete": "✅ Done: {title}", "error": "⚠️ Failed: {title}"}
+UNTITLED_CHAT = "Untitled chat"
+
+
+def notify_task_finished(title: Any, status: Any) -> None:
+    """Thread-safe: ask the running gateway to send "Done/Failed: <title>" to Telegram home chats.
+
+    No-op outside a gateway process, for stopped turns, and while the gateway shuts down."""
+    if status not in TASK_DONE_TEXT:
+        return
+    try:
+        from gateway.run import _gateway_runner_ref
+        runner = _gateway_runner_ref()
+        loop = getattr(runner, "_gateway_loop", None)
+        if runner is None or loop is None or loop.is_closed():
+            return
+        text = TASK_DONE_TEXT[status].format(title=str(title or "").strip() or UNTITLED_CHAT)
+        coro = runner._send_task_done_message(text)
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            runner._retain_background_task(loop.create_task(coro))
+        else:
+            asyncio.run_coroutine_threadsafe(coro, loop)
+    except Exception:
+        logger.debug("Task-done Telegram message not scheduled", exc_info=True)
 
 
 def restart_notices_allowed(platform: Any, platform_cfg: Any) -> bool:
@@ -102,8 +147,10 @@ class GatewayHomeStatusMixin:
             if status_message_enabled(platform, platform_cfg):
                 yield profile, platform, home, transport
 
-    async def _send_home_status(self, platform, home, transport, text: str) -> Optional[str]:
-        """Send one status line; the new message id, or None when it did not go out."""
+    async def _send_home_status(self, platform, home, transport, text: str, *, notify: bool = False) -> Optional[str]:
+        """Send one status line; the new message id, or None when it did not go out.
+        ``notify`` makes it ping (Telegram's "important" mode otherwise sends lifecycle lines silently)."""
+        from gateway.platforms.base import _mark_notify_metadata
         from gateway.run import _non_conversational_metadata
         from gateway.run_shutdown import _send_error, _send_failed
         try:
@@ -116,6 +163,8 @@ class GatewayHomeStatusMixin:
                 if home.scope_id:
                     metadata["scope_id"] = home.scope_id
             send_metadata = _non_conversational_metadata(metadata, platform=platform)
+            if notify:
+                send_metadata = _mark_notify_metadata(send_metadata)
             if send_metadata is not None or transport.is_relay:
                 result = await transport.send(platform, str(home.chat_id), text, metadata=send_metadata)
             else:
@@ -203,3 +252,17 @@ class GatewayHomeStatusMixin:
             await asyncio.wait_for(self._post_home_status(STATUS_OFFLINE), OFFLINE_SEND_TIMEOUT_SECONDS)
         except Exception:
             logger.debug("Home status Offline not posted", exc_info=True)
+
+    async def _send_task_done_message(self, text: str) -> None:
+        """One "Done/Failed: <chat>" line per Telegram home chat; kept in the chat, never replaced."""
+        if getattr(self, "_draining", False) or self._home_status_stopped:
+            return
+        seen_chats: set[str] = set()
+        for _profile, platform, platform_cfg, home, transport in list(self._served_home_channel_transports()):
+            if not task_notifications_enabled(platform, platform_cfg):
+                continue
+            chat_key = _target_id(None, platform, home.chat_id, home.thread_id)
+            if chat_key in seen_chats:
+                continue
+            seen_chats.add(chat_key)
+            await self._send_home_status(platform, home, transport, text, notify=True)

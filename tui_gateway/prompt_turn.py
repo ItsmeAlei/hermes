@@ -66,6 +66,17 @@ def _is_bot_mode_session(session: dict) -> bool:
     return _session_live_title(session, _session_lookup_key(session)) == BOT_CHAT_TITLE
 
 
+def _notify_task_finished_on_telegram(session: dict, status: str) -> None:
+    """"Done/Failed: <chat>" to the gateway's Telegram home chat (``gateway.home_status_message``)."""
+    if status not in ("complete", "error"):
+        return
+    try:
+        from gateway.home_status_message import notify_task_finished
+        notify_task_finished(_session_live_title(session, _session_lookup_key(session)), status)
+    except Exception as exc:
+        _hook_failure("telegram task-done notice", exc)
+
+
 def _hook_failure(what: str, exc: BaseException) -> None:
     print(f"[tui_gateway] {what} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
 
@@ -1249,6 +1260,7 @@ def _run_prompt_submit(
                 from tui_gateway.free_tier_task_done import note_task_done
                 note_task_done(session, st.result, st.agent, display_kind)
             _emit("message.complete", sid, payload)
+            _notify_task_finished_on_telegram(session, status)
             goal_followup = _goal_followup_after_turn(sid, session, st.result, status, raw)
             if status == "complete":
                 _after_complete_turn(sid, session, st, raw)
