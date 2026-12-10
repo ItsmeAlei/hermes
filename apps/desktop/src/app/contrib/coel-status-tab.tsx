@@ -52,7 +52,13 @@ async function pollCoelOnce() {
 
 let pollStarted = false
 
-const namesCoel = (row: SessionInfo) => /coel/i.test(row.title ?? '')
+// Exact title match, not a substring: the ledger source already covers
+// scheduled runs, so this source only needs to see the actual coel run
+// session (`hermes chat --continue coel`). A /coel/i substring match lit the
+// tab for ANY chat whose title merely mentions coel (e.g. "Coel tab randomly
+// turns green"), which read as random green flickers while those chats were
+// mid-turn.
+const namesCoel = (row: SessionInfo) => (row.title ?? '').trim().toLowerCase() === 'coel'
 
 /** A coel session is "running" only while it holds a live turn — the busy
  *  state the gateway pushes per session (`isLiveTurnAwaitingEvents`), not the
