@@ -58,8 +58,9 @@ function Load-HermesEnv {
     foreach ($p in $composed.PSObject.Properties) {
       Set-Item -Path "env:$($p.Name)" -Value ([string]$p.Value)
     }
-  } finally {
+  } catch {
     if ($null -eq $prevPyPath) { Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue } else { $env:PYTHONPATH = $prevPyPath }
+    throw
   }
   return $pyExe
 }
@@ -99,12 +100,15 @@ try {
 
   if ($PytestTests.Count -gt 0) {
     Push-Location $RepoRoot
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     try {
       Write-Host "[ship-fast] pytest ($($PytestTests.Count) target(s))..."
-      $env:PYTHONPATH = $RepoRoot
-      & $pyExe -m pytest -q @PytestTests
+      $testPy = if ($env:__HERMES_TEST_PYTHON -and (Test-Path $env:__HERMES_TEST_PYTHON)) { $env:__HERMES_TEST_PYTHON } else { $pyExe }
+      & $testPy -m pytest -q @PytestTests
       if ($LASTEXITCODE -ne 0) { throw "pytest failed ($LASTEXITCODE)" }
     } finally {
+      $ErrorActionPreference = $prevEap
       Pop-Location
     }
   }

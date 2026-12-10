@@ -1942,7 +1942,7 @@ function connectionKey(conn: HermesConnection | null): string {
   return conn.profile ? `remote:${conn.baseUrl}:${conn.profile}` : `remote:${conn.baseUrl}`
 }
 
-export const BACKGROUND_UPDATE_CHECK_MS = 24 * 60 * 60 * 1000
+export const BACKGROUND_UPDATE_CHECK_MS = 5 * 60 * 1000
 const FOCUS_RECHECK_KEY = 'hermes.updates.last-passive-check'
 
 function passiveCheckDue(now: number): boolean {

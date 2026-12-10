@@ -173,6 +173,32 @@ export function liveUiRoot(hermesHome: string): string {
   return path.join(hermesHome, LIVE_UI_DIRNAME)
 }
 
+/**
+ * True when a window's remembered route targets a non-default local profile whose
+ * profile directory no longer exists on disk (so reloading or retrying must fall back
+ * cleanly to `default` instead of getting trapped failing ticket mints).
+ */
+export function isStaleLocalProfileRoute(
+  route: { connectionId?: string | null; profile?: string | null } | null | undefined,
+  localProfileExists: (profileName: string) => boolean
+): boolean {
+  if (!route) {
+    return false
+  }
+
+  if (route.connectionId && route.connectionId !== 'local') {
+    return false
+  }
+
+  const profile = typeof route.profile === 'string' ? route.profile.trim() : ''
+
+  if (!profile || profile === 'default') {
+    return false
+  }
+
+  return !localProfileExists(profile)
+}
+
 function isPathInside(parentDir: string, candidatePath: string): boolean {
   const parent = path.resolve(parentDir)
   const candidate = path.resolve(candidatePath)

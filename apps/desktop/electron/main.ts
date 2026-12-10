@@ -311,7 +311,7 @@ import {
 } from './hardening'
 import { isHermesProcess } from './hermes-process'
 import { assertNotPassiveSpawn } from './host-backend-singleton'
-import { liveUiRoot, resolveLiveRendererSlot, runHotCheckoutUpdate } from './hot-update'
+import { isStaleLocalProfileRoute, liveUiRoot, resolveLiveRendererSlot, runHotCheckoutUpdate } from './hot-update'
 import { requestHudClose } from './hud-close'
 import { cursorPointInWindow } from './hud-cursor'
 import { startHudGameOverlayWatch } from './hud-game-overlay'
@@ -1280,6 +1280,15 @@ function effectiveInstallStamp(): InstallStamp | null {
   return liveHotStampCommit ? { ...INSTALL_STAMP, commit: liveHotStampCommit } : INSTALL_STAMP
 }
 
+function localProfileDirectoryExists(profileName: string): boolean {
+  const profilesRoot = path.join(HERMES_HOME, 'profiles')
+
+  return (
+    directoryExists(path.join(profilesRoot, profileName)) ||
+    directoryExists(path.join(profilesRoot, profileName.toLowerCase()))
+  )
+}
+
 function reloadRendererWindows(indexHtmlPath: string): void {
   const nextBase = pathToFileURL(indexHtmlPath).toString()
 
@@ -1299,6 +1308,20 @@ function reloadRendererWindows(indexHtmlPath: string): void {
 
       if (!/\/index\.html$/i.test(parsed.pathname)) {
         continue
+      }
+
+      windowConnectionRoutes.delete(win.webContents.id)
+
+      if (
+        isStaleLocalProfileRoute(
+          {
+            connectionId: parsed.searchParams.get('connectionId'),
+            profile: parsed.searchParams.get('profile')
+          },
+          localProfileDirectoryExists
+        )
+      ) {
+        parsed.searchParams.delete('profile')
       }
 
       void win.loadURL(`${nextBase}${parsed.search}${parsed.hash}`)
@@ -13364,7 +13387,17 @@ function createWindow(bootRenderer?: { index: string; missing: string[] } | null
 }
 
 ipcMain.handle('hermes:connection', withCloudSignInSentinel(withSshGatewayAttachKind(async (event, profile, opts) => {
-  const source = windowConnectionRoutes.get(event.sender.id) ?? null
+  const rawSource = windowConnectionRoutes.get(event.sender.id) ?? null
+  const source = isStaleLocalProfileRoute(rawSource, localProfileDirectoryExists)
+    ? (() => {
+        rememberLog(
+          `[connection] dropping stale missing local profile route "${rawSource?.profile}" for window ${event.sender.id}`
+        )
+        windowConnectionRoutes.delete(event.sender.id)
+
+        return null
+      })()
+    : rawSource
   const route = resolveDesktopConnectionRequest(profile, source, primaryProfileKey())
 
   // A profile-less request follows the primary even though the route carries its name.
@@ -13556,8 +13589,23 @@ function revalidateSuspectPoolAfterResume() {
   )
 }
 
+function logGatewayWsUrlFailure<T extends { hermesIpc: string; value?: { ok?: boolean; error?: string } }>(
+  channel: string,
+  result: T
+): T {
+  if (result.hermesIpc === 'ok' && result.value && result.value.ok === false) {
+    rememberLog(`[gateway-ws-url] ${channel} refused: ${result.value.error ?? 'unknown error'}`)
+  }
+
+  return result
+}
+
 ipcMain.handle('hermes:gateway:ws-url', async (_event, profile, opts) => {
-  return asUserWake(opts?.wake === true, () => gatewayWsUrlIpcResult(() => freshGatewayWsUrl(profile, _event.sender.id)))
+  const result = await asUserWake(opts?.wake === true, () =>
+    gatewayWsUrlIpcResult(() => freshGatewayWsUrl(profile, _event.sender.id))
+  )
+
+  return logGatewayWsUrlFailure('hermes:gateway:ws-url', result)
 })
 ipcMain.handle('hermes:window:openSession', async (_event, sessionId, opts) => {
   if (typeof sessionId !== 'string' || !sessionId.trim()) {
@@ -13730,11 +13778,12 @@ ipcMain.handle('hermes:backend:recycle', async (_event, profile) => {
 
   return { ok: true }
 })
-ipcMain.handle('hermes:bootstrap:reset', async () => {
+ipcMain.handle('hermes:bootstrap:reset', async event => {
   // Renderer's "Reload and retry" path. Clear the latched failure and
   // reset connection state so the next startHermes() call restarts the
   // full backend flow (including a fresh runBootstrap pass).
   rememberLog('[bootstrap] reset requested by renderer; clearing latched failure')
+  windowConnectionRoutes.delete(event.sender.id)
   await teardownPrimaryBackendAndWait()
   bootstrapFailure = null
   backendStartFailure = null
@@ -14395,7 +14444,7 @@ const registryGatewayWsUrlHandler = createRegistryGatewayWsUrlHandler({
 })
 
 ipcMain.handle('hermes:gateway:ws-url-for', async (_event, payload) => {
-  return asUserWake(payload?.wake === true, () => gatewayWsUrlIpcResult(async () => {
+  const result = await asUserWake(payload?.wake === true, () => gatewayWsUrlIpcResult(async () => {
     await refuseAutomaticDialWhileAsleep(payload, readDesktopConnectionsRegistry().connections, row => hermesCloud.machines.shouldDeferRoster(row))
     const connection = await ensureRegistryBackend(payload?.connectionId, payload?.profile)
 
@@ -14407,6 +14456,8 @@ ipcMain.handle('hermes:gateway:ws-url-for', async (_event, payload) => {
 
     return registryGatewayWsUrlHandler(payload)
   }))
+
+  return logGatewayWsUrlFailure('hermes:gateway:ws-url-for', result)
 })
 
 const pluginWsUrl = createPluginWsUrlHandler({ ensureBackend, ensureRegistryBackend, forgetLocalGatewayDescriptor,

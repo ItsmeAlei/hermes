@@ -9,6 +9,7 @@ import {
   activateLiveRendererSlot,
   classifyHotUpdateTier,
   type HotUpdateGitRunner,
+  isStaleLocalProfileRoute,
   liveUiRoot,
   MAX_LIVE_SLOTS,
   pruneLiveRendererSlots,
@@ -433,5 +434,18 @@ describe('updateCheckoutInstallStamp + createBundleSkewChecker dynamic getter', 
     const second = await check(repoRoot)
     expect(second.outOfSync).toBe(false)
     expect(second.desktopCommitsBehind).toBe(0)
+  })
+})
+
+describe('isStaleLocalProfileRoute', () => {
+  it('flags missing local non-default profiles while keeping existing, default, and remote routes', () => {
+    const exists = (name: string) => name === 'work'
+
+    expect(isStaleLocalProfileRoute({ connectionId: 'local', profile: 'genghis' }, exists)).toBe(true)
+    expect(isStaleLocalProfileRoute({ connectionId: null, profile: 'genghis' }, exists)).toBe(true)
+    expect(isStaleLocalProfileRoute({ connectionId: 'local', profile: 'work' }, exists)).toBe(false)
+    expect(isStaleLocalProfileRoute({ connectionId: 'local', profile: 'default' }, exists)).toBe(false)
+    expect(isStaleLocalProfileRoute({ connectionId: 'ssh-box', profile: 'genghis' }, exists)).toBe(false)
+    expect(isStaleLocalProfileRoute(null, exists)).toBe(false)
   })
 })
