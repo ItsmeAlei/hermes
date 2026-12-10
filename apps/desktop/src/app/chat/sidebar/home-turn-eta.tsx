@@ -63,9 +63,12 @@ export function latestTurnEta(turns: readonly BusyTurn[], now: number): null | T
   return latest
 }
 
-/** "~2m left" beside the green home icon while Hermes works; nothing when idle.
- *  Uses the same turn projection as the ETA line above the composer. */
-export function HomeTurnEta() {
+/** "3 Running tasks · ~2m left" beside the green home icon while Hermes works.
+ *  `count` is the home profile's working sessions (the same count that turns
+ *  the icon green); the ETA is the latest-finishing turn's projection, the same
+ *  one the ETA line above the composer uses. Left off when no turn has a start
+ *  time yet. */
+export function HomeTurnEta({ count }: { count: number }) {
   const { t } = useI18n()
   const s = t.statusStack
   const turns = useStoreSelector($sessionStates, busyTurnsOf)
@@ -84,15 +87,19 @@ export function HomeTurnEta() {
   }, [active])
 
   const eta = latestTurnEta(turns, now)
+  const tasks = Math.max(count, turns.length)
 
-  if (!eta) {
+  if (tasks === 0) {
     return null
   }
 
-  const raw = eta.kind === 'remaining' ? s.timeLeft(formatRemaining(eta.ms)) : s.runningFor(formatElapsed(eta.ms))
-  // Sentence case beside the icon ("Running 9m"); the shared string stays lower
-  // case for the composer tray, where it follows other text.
-  const text = raw.charAt(0).toLocaleUpperCase() + raw.slice(1)
+  const label = `${tasks} Running ${tasks === 1 ? 'task' : 'tasks'}`
+  const etaText = !eta
+    ? null
+    : eta.kind === 'remaining'
+      ? s.timeLeft(formatRemaining(eta.ms))
+      : s.runningFor(formatElapsed(eta.ms))
+  const text = etaText ? `${label} · ${etaText}` : label
 
   return (
     <span

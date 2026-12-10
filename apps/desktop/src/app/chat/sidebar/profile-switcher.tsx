@@ -1177,7 +1177,7 @@ function ProfilePill({
   return working ? (
     <>
       {wrapped}
-      <HomeTurnEta />
+      <HomeTurnEta count={summary?.workingCount ?? 0} />
     </>
   ) : (
     wrapped
