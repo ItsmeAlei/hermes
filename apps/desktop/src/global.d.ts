@@ -1175,6 +1175,9 @@ export interface DesktopUpdateApplyResult {
   /** True when a detached relauncher took over (macOS bundle swap / Linux
    *  re-exec): the app is about to quit and reopen itself. */
   handedOff?: boolean
+  /** True when applied live (Tier 1 backend-only or Tier 2 UI hot-swap) without closing Desktop. */
+  hotApplied?: boolean
+  hotTier?: 'backend-only' | 'renderer-only'
 }
 
 export type DesktopUpdateStage =

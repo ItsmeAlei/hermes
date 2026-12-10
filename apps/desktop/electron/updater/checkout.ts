@@ -74,6 +74,12 @@ export interface CheckoutStrategyDeps {
   quit: () => void
   /** The checkout script's marker helper (A7 rule 3); injectable for tests. */
   markerHelper?: typeof runMarkerHelper
+  /** Optional zero-close hot-update fast path before full Tier 3 hand-off. */
+  tryHotUpdate?: (ctx: {
+    root: string
+    branch: string
+    status: UpdaterStatusWire
+  }) => Promise<UpdaterApplyResultWire | null>
 }
 
 /**
@@ -523,6 +529,19 @@ export function createCheckoutStrategy(deps: CheckoutStrategyDeps): CheckoutStra
       deps.emitUpdateProgress({ stage: 'error', message: handoffConflict.message, percent: null })
 
       return { ok: false, error: 'update-already-running', message: handoffConflict.message }
+    }
+
+    if (deps.tryHotUpdate && !status.channel) {
+      try {
+        const hotResult = await deps.tryHotUpdate({ root, branch, status })
+
+        if (hotResult) {
+          return hotResult
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        deps.rememberLog(`[updates] hot-update fell back to standard updater: ${message}`)
+      }
     }
 
     deps.emitUpdateProgress({

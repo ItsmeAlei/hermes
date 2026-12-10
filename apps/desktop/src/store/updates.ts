@@ -1044,6 +1044,21 @@ export async function applyUpdates(opts: DesktopUpdateApplyOptions = {}): Promis
           return result
         }
 
+        if (result.hotApplied) {
+          void checkUpdates({ force: true })
+
+          notify({
+            durationMs: 6000,
+            id: UPDATE_TOAST_ID,
+            kind: 'success',
+            message: result.message ?? translateNow('updates.manualPickedUp'),
+            placement: 'default',
+            title: translateNow('updates.allSetTitle')
+          })
+
+          return result
+        }
+
         notify({
           durationMs: 8000,
           id: UPDATE_TOAST_ID,

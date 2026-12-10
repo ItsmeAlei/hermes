@@ -90,6 +90,8 @@ export interface UpdaterApplyResultWire {
   command?: string
   hermesRoot?: string
   handedOff?: boolean
+  hotApplied?: boolean
+  hotTier?: 'backend-only' | 'renderer-only'
   updater?: string | null
   [key: string]: unknown
 }

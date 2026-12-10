@@ -108,12 +108,13 @@ async function runtimeContentMatches(runGit: RunGit, stampCommit: string, option
  * async judgement); a sync answer keeps the check synchronous.
  */
 export function createBundleSkewChecker(
-  stamp: BundleSkewStamp | null,
+  stamp: BundleSkewStamp | null | (() => BundleSkewStamp | null),
   runGit: RunGit,
   { isUpdating, now = Date.now }: { isUpdating: () => boolean | Promise<boolean>; now?: () => number }
 ): (repoRoot: string) => Promise<BundleSkewResult> {
+  const resolveStamp = typeof stamp === 'function' ? stamp : () => stamp
   const pending = new Map<string, Promise<BundleSkewResult>>()
-  const cached = new Map<string, { result: BundleSkewResult; at: number }>()
+  const cached = new Map<string, { commit: string | null; result: BundleSkewResult; at: number }>()
 
   const checkUnlessUpdating = (repoRoot: string, updating: boolean): Promise<BundleSkewResult> => {
     if (updating) {
@@ -122,6 +123,8 @@ export function createBundleSkewChecker(
       return Promise.resolve(NOT_STALE)
     }
 
+    const activeStamp = resolveStamp()
+    const activeCommit = activeStamp?.commit ?? null
     const running = pending.get(repoRoot)
 
     if (running) {
@@ -130,17 +133,17 @@ export function createBundleSkewChecker(
 
     const previous = cached.get(repoRoot)
 
-    if (previous && now() - previous.at < 30_000) {
+    if (previous && previous.commit === activeCommit && now() - previous.at < 30_000) {
       return Promise.resolve(previous.result)
     }
 
-    const check = detectBundleSkew(stamp, runGit, repoRoot)
+    const check = detectBundleSkew(activeStamp, runGit, repoRoot)
       .then(async result => {
         if (await isUpdating()) {
           return NOT_STALE
         }
 
-        cached.set(repoRoot, { result, at: now() })
+        cached.set(repoRoot, { commit: activeCommit, result, at: now() })
 
         return result
       })

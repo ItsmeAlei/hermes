@@ -311,6 +311,7 @@ import {
 } from './hardening'
 import { isHermesProcess } from './hermes-process'
 import { assertNotPassiveSpawn } from './host-backend-singleton'
+import { liveUiRoot, resolveLiveRendererSlot, runHotCheckoutUpdate } from './hot-update'
 import { requestHudClose } from './hud-close'
 import { cursorPointInWindow } from './hud-cursor'
 import { startHudGameOverlayWatch } from './hud-game-overlay'
@@ -1266,6 +1267,46 @@ if (INSTALL_STAMP) {
 const DESKTOP_PROFILE_CONFIG_PATH: string = path.join(app.getPath('userData'), 'active-profile.json')
 
 const HERMES_HOME: string = resolveMainHermesHome(app.getPath('home'))
+
+let liveHotStampCommit: string | null = !DEV_SERVER
+  ? (resolveLiveRendererSlot(liveUiRoot(HERMES_HOME), INSTALL_STAMP?.commit ?? null)?.commit ?? null)
+  : null
+
+function effectiveInstallStamp(): InstallStamp | null {
+  if (!INSTALL_STAMP) {
+    return null
+  }
+
+  return liveHotStampCommit ? { ...INSTALL_STAMP, commit: liveHotStampCommit } : INSTALL_STAMP
+}
+
+function reloadRendererWindows(indexHtmlPath: string): void {
+  const nextBase = pathToFileURL(indexHtmlPath).toString()
+
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) {
+      continue
+    }
+
+    const currentUrl = win.webContents.getURL()
+
+    if (!currentUrl.startsWith('file:')) {
+      continue
+    }
+
+    try {
+      const parsed = new URL(currentUrl)
+
+      if (!/\/index\.html$/i.test(parsed.pathname)) {
+        continue
+      }
+
+      void win.loadURL(`${nextBase}${parsed.search}${parsed.hash}`)
+    } catch {
+      // Skip windows without a standard file URL
+    }
+  }
+}
 
 // #77311: `desktop.electron_flags` and the renderer heap ceiling
 // (`desktop.renderer_max_old_space_mb`) used to reach Chromium only through
@@ -3578,7 +3619,23 @@ async function resolveCheckoutUpdateStrategy(): Promise<CheckoutStrategy> {
     markQuittingForHandoff: () => {
       isQuittingForHandoff = true
     },
-    quit: () => app.quit()
+    quit: () => app.quit(),
+    tryHotUpdate: ({ root, status }) =>
+      runHotCheckoutUpdate({
+        updateRoot: root,
+        hermesHome: HERMES_HOME,
+        baseStampCommit: INSTALL_STAMP?.commit ?? null,
+        status,
+        runGit: (args, options) => runOptionalGit(resolveGitBinary(), args, options, execGit),
+        emitUpdateProgress,
+        rememberLog,
+        stopBackendsForUpdate,
+        startHermes,
+        reloadRendererWindows,
+        onHotStampUpdated: newCommit => {
+          liveHotStampCommit = newCommit
+        }
+      })
   })
 }
 
@@ -4550,7 +4607,11 @@ function resolveRendererIndexWithMissing(): { index: string; missing: string[] }
   // quick), so the ordering fix covers all of them. Dev is unchanged:
   // unpackedPathFor is a no-op outside an asar, so both candidates collapse
   // to APP_ROOT/dist and the original order is preserved.
-  const candidates = IS_PACKAGED ? [webDistIndex, asarIndex] : [asarIndex, webDistIndex]
+  const baseCandidates = IS_PACKAGED ? [webDistIndex, asarIndex] : [asarIndex, webDistIndex]
+  const liveSlot = !DEV_SERVER
+    ? resolveLiveRendererSlot(liveUiRoot(HERMES_HOME), INSTALL_STAMP?.commit ?? null)
+    : null
+  const candidates = liveSlot ? [liveSlot.index, ...baseCandidates] : baseCandidates
   const present = presentRendererIndexes(candidates)
 
   // index.html and the hashed chunks it names are one generation. An update
@@ -16418,7 +16479,7 @@ function resolveHermesVersion(scope: { connectionId?: string; profile?: string }
 // Fail-quiet: dev runs (no stamp), non-git builds, and shallow-clone gaps all
 // report in-sync rather than risk a false "your install is torn" warning.
 const checkRendererSkew = createBundleSkewChecker(
-  INSTALL_STAMP,
+  () => effectiveInstallStamp(),
   (args, options) => runOptionalGit(resolveGitBinary(), args, options, execGit),
   // Only a LIVE marker defers the warning: Desktop never deletes a dead one,
   // so a leftover file would otherwise suppress it indefinitely.
@@ -16434,7 +16495,7 @@ async function detectRendererSkew() {
 function showAboutPanelFresh(): void {
   const scope = windowConnectionRoutes.versionScopeFor(BrowserWindow.getFocusedWindow() ?? mainWindow)
   void Promise.all([detectRendererSkew(), resolveHermesVersion(scope)]).then(([skew, version]) => {
-    const info: AppVersionInfo = appVersionInfo(INSTALL_STAMP, version, app.getVersion())
+    const info: AppVersionInfo = appVersionInfo(effectiveInstallStamp(), version, app.getVersion())
     // The product name already identifies canary and commit builds. Never pass
     // through empty/placeholder: the panel would render the bundle's 0.0.0 (#124581).
     const display: string = nativeAboutVersion(info)
@@ -16448,14 +16509,15 @@ function showAboutPanelFresh(): void {
 }
 
 ipcMain.handle('hermes:version', async (_event, scope?: { connectionId?: string; profile?: string }) => {
+  const stamp = effectiveInstallStamp()
   const [skew, version, clientVersion] = await Promise.all([
     detectRendererSkew(),
     resolveHermesVersion(scope),
-    resolveDesktopClientVersion(INSTALL_STAMP, resolveUpdateRoot(), HERMES_HOME, app.getVersion())
+    resolveDesktopClientVersion(stamp, resolveUpdateRoot(), HERMES_HOME, app.getVersion())
   ])
 
   return {
-    ...appVersionInfo(INSTALL_STAMP, version, app.getVersion()),
+    ...appVersionInfo(stamp, version, app.getVersion()),
     // Both sides, labelled: the backend the active connection runs, and this machine's install.
     backendVersion: version,
     clientVersion,
