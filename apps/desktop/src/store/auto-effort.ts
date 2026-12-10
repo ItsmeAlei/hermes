@@ -14,12 +14,18 @@ import {
   conversationSignals,
   isAutoEffort
 } from '@/lib/auto-effort'
-import { syncAutoEffortWithTask } from '@/lib/auto-model'
+import { isOpenUncensoredProvider, syncAutoEffortWithTask } from '@/lib/auto-model'
 import type { ChatMessage } from '@/lib/chat-messages'
 import { findCatalogProvider, modelOptionsQueryKey } from '@/lib/model-options'
 import { queryClient } from '@/lib/query-client'
 
-import { $autoModelEnabled, applyAutoModelForTurnDetailed, setAutoModelPickEffort } from './auto-model'
+import {
+  $autoModelEnabled,
+  applyAutoModelForTurnDetailed,
+  clearAutoModelPickEffort,
+  isAttackModeActiveForTurn,
+  setAutoModelPickEffort
+} from './auto-model'
 import { $activeConnectionId } from './connections'
 import { $modelPresets, type ModelPreset, modelPresetKey, setModelPreset } from './model-presets'
 import { $activeGatewayProfile } from './profile'
@@ -232,6 +238,18 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
   const { messages, model, provider } = sessionRoute(sessionId)
   const catalogRow = provider && model ? sessionCatalogProvider(sessionId, provider) : undefined
   const aliases = catalogRow && catalogRow.slug !== provider ? [catalogRow.slug] : []
+  const explicitAutoEffort = isAutoEffortRoute($modelPresets.get(), provider, model, aliases)
+
+  if (
+    $autoModelEnabled.get() &&
+    !autoModelResult &&
+    isAttackModeActiveForTurn(sessionId, turn.text, messages) &&
+    !isOpenUncensoredProvider(provider) &&
+    !explicitAutoEffort
+  ) {
+    return null
+  }
+
   const syncedEnabled = isSyncedAutoEffortRoute(
     $modelPresets.get(),
     provider,
@@ -249,8 +267,18 @@ export async function applyAutoEffortForTurn(turn: AutoEffortTurn): Promise<null
     catalogRow?.capabilities?.[model] ??
     catalogRow?.capabilities?.[model.replace(/-fast$/, '')]
 
-  // A model without a reasoning control has nothing for Auto to set.
+  // A model without a reasoning control has nothing for Auto to set; clear stale effort telemetry.
   if (caps?.reasoning === false) {
+    const picks = $autoEffortPicks.get()
+
+    if (sessionId in picks) {
+      const next = { ...picks }
+      delete next[sessionId]
+      $autoEffortPicks.set(next)
+    }
+
+    clearAutoModelPickEffort(sessionId)
+
     return null
   }
 

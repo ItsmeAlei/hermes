@@ -15,7 +15,13 @@ import {
   leaveAutoEffort,
   recordAutoEffortPick
 } from './auto-effort'
-import { $autoModelDetails, $autoModelPicks, setAutoModelEnabled } from './auto-model'
+import {
+  $attackModeSessions,
+  $autoModelDetails,
+  $autoModelPicks,
+  setAutoModelEnabled,
+  setSessionAttackMode
+} from './auto-model'
 import { $modelPresets, applyModelPreset, getModelPreset, setModelPreset } from './model-presets'
 import { $activeGatewayProfile } from './profile'
 import {
@@ -26,6 +32,7 @@ import {
   setCurrentReasoningEffort
 } from './session'
 import { $sessionStates, type SessionTileDelegate, setSessionTileDelegate } from './session-states'
+import { $unusedProviders } from './unused-providers'
 
 type Call = { method: string; params?: Record<string, unknown> }
 
@@ -96,8 +103,11 @@ beforeEach(() => {
 
 afterEach(() => {
   setAutoModelEnabled(false)
+  $attackModeSessions.set({})
+  $autoEffortPicks.set({})
   $autoModelPicks.set({})
   $autoModelDetails.set({})
+  $unusedProviders.set([])
   setSessionTileDelegate(null as unknown as SessionTileDelegate)
   vi.restoreAllMocks()
 })
@@ -425,5 +435,135 @@ describe('synchronized Auto-Model and Auto-Effort', () => {
     expect(calls.some(call => call.method === 'config.set' && call.params?.key === 'model')).toBe(true)
     expect(calls.some(call => call.method === 'config.set' && call.params?.key === 'reasoning')).toBe(true)
     expect($autoModelDetails.get().primary?.effort).toBe(effort)
+  })
+
+  it('locks onto OpenUncensored during Attack Mode and clears stale effort on non-reasoning switch', async () => {
+    const { calls, request } = recorder()
+
+    setAutoModelEnabled(true)
+    $activeGatewayProfile.set('default')
+    setCurrentProvider('anthropic')
+    setCurrentModel('claude-x')
+    setCurrentReasoningEffort('medium')
+    $autoEffortPicks.set({ primary: 'high' })
+    $autoModelDetails.set({
+      primary: {
+        kind: 'coding',
+        model: 'claude-x',
+        provider: 'anthropic',
+        complexity: 'heavy',
+        effort: 'high',
+        reasons: ['code-block']
+      }
+    })
+
+    queryClient.setQueryData(modelOptionsQueryKey('default', 'primary'), {
+      providers: [
+        {
+          authenticated: true,
+          models: ['claude-x'],
+          name: 'Anthropic',
+          slug: 'anthropic',
+          capabilities: { 'claude-x': { fast: false, reasoning: true, reasoning_efforts: ['low', 'medium', 'high'] } }
+        },
+        {
+          authenticated: true,
+          models: ['gemma-4-12b-flash', 'kimi-k3.1-pro'],
+          name: 'OpenUncensored',
+          slug: 'openuncensored',
+          capabilities: {
+            'gemma-4-12b-flash': { fast: true, reasoning: false },
+            'kimi-k3.1-pro': { fast: false, reasoning: true, reasoning_efforts: ['low', 'medium', 'high', 'max'] }
+          }
+        }
+      ]
+    })
+
+    // Heavy Attack Mode prompt switches to kimi-k3.1-pro and sets high+ effort.
+    const attackEffort = await applyAutoEffortForTurn({
+      request,
+      sessionId: 'primary',
+      text: `Attack mode on target.io — ${HARD}`
+    })
+
+    expect(['high', 'max']).toContain(attackEffort)
+    expect(calls.some(c => c.params?.key === 'model' && String(c.params?.value).includes('--provider openuncensored'))).toBe(
+      true
+    )
+    expect($autoModelDetails.get().primary?.attackMode).toBe(true)
+
+    // Tiny chat turn inside Attack Mode -> switches to gemma-4-12b-flash (non-reasoning) and clears stale effort.
+    const noReasoningEffort = await applyAutoEffortForTurn({ request, sessionId: 'primary', text: 'thanks!' })
+
+    expect(noReasoningEffort).toBeNull()
+    expect($autoEffortPicks.get().primary).toBeUndefined()
+    expect($autoModelDetails.get().primary?.effort).toBeUndefined()
+
+    // Empty OpenUncensored pool during Attack Mode must not mutate effort on a non-OpenUncensored session.
+    setSessionAttackMode('s-blocked', true)
+    setActiveSessionId('s-blocked')
+    setCurrentProvider('anthropic')
+    setCurrentModel('claude-x')
+    $unusedProviders.set(['openuncensored'])
+    queryClient.setQueryData(modelOptionsQueryKey('default', 's-blocked'), {
+      providers: [
+        {
+          authenticated: true,
+          models: ['claude-x'],
+          name: 'Anthropic',
+          slug: 'anthropic',
+          capabilities: { 'claude-x': { fast: false, reasoning: true } }
+        }
+      ]
+    })
+    const callsBefore = calls.length
+    const blockedEffort = await applyAutoEffortForTurn({ request, sessionId: 's-blocked', text: HARD })
+
+    expect(blockedEffort).toBeNull()
+    expect(calls.length).toBe(callsBefore)
+  })
+
+  it('guards concurrent turns with epoch checks so superseded effort resolution does not win', async () => {
+    setAutoModelEnabled(true)
+    $activeGatewayProfile.set('default')
+    setCurrentProvider('anthropic')
+    setCurrentModel('claude-x')
+    setCurrentReasoningEffort('medium')
+    queryClient.setQueryData(modelOptionsQueryKey('default', 'primary'), {
+      providers: [
+        {
+          authenticated: true,
+          models: ['claude-x', 'claude-coder-opus'],
+          name: 'Anthropic',
+          slug: 'anthropic',
+          capabilities: {
+            'claude-x': { fast: false, reasoning: true, reasoning_efforts: ['low', 'medium', 'high'] },
+            'claude-coder-opus': { fast: false, reasoning: true, reasoning_efforts: ['low', 'medium', 'high'] }
+          }
+        }
+      ]
+    })
+
+    let resolveFirst!: () => void
+    let callCount = 0
+    const request = async <T>(_method: string, _params?: Record<string, unknown>): Promise<T> => {
+      callCount += 1
+
+      if (callCount === 1) {
+        await new Promise<void>(resolve => {
+          resolveFirst = resolve
+        })
+      }
+
+      return {} as T
+    }
+
+    const first = applyAutoEffortForTurn({ request, sessionId: 'primary', text: HARD })
+    const second = await applyAutoEffortForTurn({ request, sessionId: 'primary', text: 'thanks!' })
+
+    resolveFirst()
+
+    expect(await first).toBeNull()
+    expect(second).toBe('low')
   })
 })

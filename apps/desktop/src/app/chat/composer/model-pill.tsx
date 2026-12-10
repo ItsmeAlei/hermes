@@ -228,8 +228,9 @@ export function ModelPill({
     ? copy.modelTitle(providerDisplayName(currentProvider), currentModel || copy.modelNone)
     : copy.switchModel
 
+  const topReason = autoDetail?.reasons?.[0]
   const autoSuffix = autoDetail
-    ? ` — Auto: ${autoDetail.kind}${autoDetail.effort ? ` (${autoDetail.effort})` : ''}`
+    ? ` — ${autoDetail.attackMode ? 'Auto · Attack (OpenUncensored)' : 'Auto'}: ${autoDetail.kind}${autoDetail.effort ? ` · ${autoDetail.effort}` : ''}${topReason ? ` (${topReason})` : ''}`
     : ''
 
   const fallbackTitle = fallbackRoute

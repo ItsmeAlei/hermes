@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
+import type { ChatMessage } from '@/lib/chat-messages'
+
 import {
   type AutoModelCandidate,
   classifyTaskKind,
   conversationContextSignals,
+  detectAttackModeFromHistory,
+  isAttackModeExit,
+  isAttackModeTrigger,
+  isOpenUncensoredProvider,
   rankModelsForTask,
   syncAutoEffortWithTask
 } from './auto-model'
@@ -190,5 +196,98 @@ describe('smart classification, continuity, and joint effort sync', () => {
     expect(syncAutoEffortWithTask(lowRaw, { complexity: 'standard', kind: 'vision', reasons: ['vision'] }).level).toBe(
       'medium'
     )
+    expect(
+      syncAutoEffortWithTask(
+        { level: 'high', score: 5, reasons: ['max-depth-request'] },
+        { complexity: 'heavy', kind: 'coding', reasons: ['code-block'] }
+      ).level
+    ).toBe('max')
+  })
+})
+
+describe('OpenUncensored and Attack Mode detection', () => {
+  const userMsg = (text: string, hidden = false): ChatMessage => ({
+    id: Math.random().toString(36),
+    role: 'user',
+    hidden,
+    parts: [{ type: 'text', text }]
+  })
+
+  it('matches OpenUncensored provider variants strictly without false positives', () => {
+    expect(isOpenUncensoredProvider('openuncensored')).toBe(true)
+    expect(isOpenUncensoredProvider('custom:openuncensored')).toBe(true)
+    expect(isOpenUncensoredProvider('Open-Uncensored')).toBe(true)
+    expect(isOpenUncensoredProvider({ slug: 'custom:ou-1', name: 'OpenUncensored' })).toBe(true)
+    expect(isOpenUncensoredProvider({ slug: 'x', aliases: ['openuncensored'] })).toBe(true)
+
+    expect(isOpenUncensoredProvider('openrouter')).toBe(false)
+    expect(isOpenUncensoredProvider('openai')).toBe(false)
+    expect(isOpenUncensoredProvider('anthropic')).toBe(false)
+    expect(isOpenUncensoredProvider('nous')).toBe(false)
+    expect(isOpenUncensoredProvider(null)).toBe(false)
+  })
+
+  it('activates and deactivates Attack Mode cleanly while rejecting negation phrases', () => {
+    expect(isAttackModeTrigger('Attack mode on target.example')).toBe(true)
+    expect(isAttackModeTrigger('go loud on this domain')).toBe(true)
+    expect(isAttackModeTrigger("don't use attack mode here")).toBe(false)
+    expect(isAttackModeTrigger('exit attack mode now')).toBe(false)
+    expect(isAttackModeExit('exit attack mode')).toBe(true)
+    expect(isAttackModeExit('stand down')).toBe(true)
+
+    expect(detectAttackModeFromHistory([userMsg('Attack mode on acme.test')], 'check dns records')).toBe(true)
+    expect(
+      detectAttackModeFromHistory([userMsg('Attack mode on acme.test'), userMsg('exit attack mode')], 'check dns')
+    ).toBe(false)
+    expect(detectAttackModeFromHistory([userMsg('hello'), userMsg('Attack mode on acme.test')], 'exit attack mode')).toBe(
+      false
+    )
+    expect(detectAttackModeFromHistory([userMsg('Attack mode', true)], 'hello')).toBe(false)
+  })
+
+  it('handles mixed prompts, agentic/structured extraction, and follow-up continuity', () => {
+    expect(classifyTaskKind({ text: 'Run the tests and git diff to audit this refactor' })).toMatchObject({
+      kind: 'coding',
+      complexity: 'heavy'
+    })
+    expect(classifyTaskKind({ text: 'Extract all customer invoices into a clean JSON table' })).toMatchObject({
+      kind: 'chat',
+      complexity: 'standard'
+    })
+    expect(classifyTaskKind({ text: 'Attack mode: run OSINT & dossier sweep on target.io' }).kind).toBe('reasoning')
+    expect(
+      classifyTaskKind({
+        text: 'why did that fail?',
+        previousKind: 'coding',
+        previousComplexity: 'heavy'
+      })
+    ).toMatchObject({ kind: 'coding', complexity: 'heavy' })
+  })
+
+  it('ranks OpenUncensored families accurately with explicit vision and favorite tie-breaks', () => {
+    const ouPool = [
+      cand('gemma-4-12b-flash', { provider: 'openuncensored', capabilities: { fast: true, reasoning: false, vision: true } }),
+      cand('kimi-k3.1-pro', { provider: 'openuncensored', capabilities: { fast: false, reasoning: true, context_window: 256_000 } }),
+      cand('deepseek-r1-distill-32b', { provider: 'openuncensored', capabilities: { fast: false, reasoning: true, vision: false } }),
+      cand('venice-uncensored', { provider: 'openuncensored', capabilities: { fast: false, reasoning: false } })
+    ]
+
+    expect(rankModelsForTask('chat', ouPool, null, { complexity: 'light' })[0]?.candidate.model).toBe(
+      'gemma-4-12b-flash'
+    )
+    expect(rankModelsForTask('coding', ouPool, null, { complexity: 'heavy' })[0]?.candidate.model).toBe('kimi-k3.1-pro')
+    expect(rankModelsForTask('creative', ouPool, null, { complexity: 'standard' })[0]?.candidate.model).toBe(
+      'venice-uncensored'
+    )
+    expect(rankModelsForTask('vision', ouPool, null, { complexity: 'standard' })[0]?.candidate.model).not.toBe(
+      'deepseek-r1-distill-32b'
+    )
+
+    // Starred tie-break stays subtle enough never to override vision requirements.
+    const visionTiePool = [
+      cand('deepseek-r1-distill', { provider: 'openuncensored', favorite: true, capabilities: { fast: false, reasoning: true, vision: false } }),
+      cand('qwen4-vl', { provider: 'openuncensored', capabilities: { fast: false, reasoning: true, vision: true } })
+    ]
+    expect(rankModelsForTask('vision', visionTiePool)[0]?.candidate.model).toBe('qwen4-vl')
   })
 })

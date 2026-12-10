@@ -1,17 +1,25 @@
+// @vitest-environment jsdom
 import type { ModelOptionProvider } from '@hermes/shared'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { ClientSessionState } from '@/app/types'
 import { queryClient } from '@/lib/query-client'
 
 import {
+  $attackModeSessions,
   $autoModelDetails,
   $autoModelPicks,
   applyAutoModelForTurn,
   autoModelPool,
+  isAttackModeActiveForTurn,
   leaveAutoModel,
-  setAutoModelEnabled
+  setAutoModelEnabled,
+  setSessionAttackMode
 } from './auto-model'
+import { $favoriteModels } from './favorite-models'
+import { $notifications, clearNotifications } from './notifications'
 import { $activeSessionId, $currentModel, $currentProvider } from './session'
+import { $sessionStates } from './session-states'
 import { $unusedModels } from './unused-models'
 import { $unusedProviders } from './unused-providers'
 
@@ -35,10 +43,17 @@ const catalog = [
 
 afterEach(() => {
   setAutoModelEnabled(false)
+  $attackModeSessions.set({})
   $autoModelPicks.set({})
   $autoModelDetails.set({})
+  $favoriteModels.set([])
   $unusedProviders.set([])
   $unusedModels.set([])
+  $sessionStates.set({})
+  $activeSessionId.set(null)
+  $currentModel.set('')
+  $currentProvider.set('')
+  clearNotifications()
   queryClient.clear()
 })
 
@@ -198,5 +213,155 @@ describe('applyAutoModelForTurn', () => {
 
     expect(pick?.model).toBe('coder-max')
     expect(asks).toBe(2)
+  })
+})
+
+describe('Attack Mode OpenUncensored lock', () => {
+  const mixedCatalog: ModelOptionProvider[] = [
+    provider('anthropic', ['claude-opus-4-6', 'claude-haiku'], {
+      capabilities: {
+        'claude-opus-4-6': { fast: false, reasoning: true, context_window: 200_000 },
+        'claude-haiku': { fast: true, reasoning: false }
+      }
+    }),
+    provider('custom:openuncensored', ['kimi-k3.1-pro', 'gemma-4-12b-flash', 'deepseek-v4.1'], {
+      name: 'OpenUncensored',
+      capabilities: {
+        'kimi-k3.1-pro': { fast: false, reasoning: true, context_window: 256_000 },
+        'gemma-4-12b-flash': { fast: true, reasoning: false },
+        'deepseek-v4.1': { fast: false, reasoning: true, context_window: 128_000 }
+      }
+    })
+  ]
+
+  const sessionSlice = (patch: Partial<ClientSessionState>): ClientSessionState =>
+    ({
+      storedSessionId: null,
+      messages: [],
+      branch: '',
+      cwd: '',
+      model: 'claude-opus-4-6',
+      provider: 'anthropic',
+      reasoningEffort: 'medium',
+      serviceTier: '',
+      fast: false,
+      yolo: false,
+      personality: '',
+      busy: false,
+      awaitingResponse: false,
+      streamId: null,
+      sawAssistantPayload: false,
+      adoptedRunningTurn: false,
+      pendingBranchGroup: null,
+      interrupted: false,
+      interimBoundaryPending: false,
+      ...patch
+    }) as ClientSessionState
+
+  const seedMixed = (sessionId = 's1') => {
+    queryClient.setQueryData(['model-options', 'default', sessionId, null], { providers: mixedCatalog })
+    $activeSessionId.set(sessionId)
+    $currentModel.set('claude-opus-4-6')
+    $currentProvider.set('anthropic')
+  }
+
+  it('normal mode allows non-OpenUncensored providers while Attack Mode locks strictly to OpenUncensored', () => {
+    const favorites = ['anthropic::claude-opus-4-6', 'anthropic::claude-haiku']
+
+    expect(autoModelPool(mixedCatalog, 'anthropic', favorites, null).map(c => c.provider)).toEqual([
+      'anthropic',
+      'anthropic'
+    ])
+
+    const attackPool = autoModelPool(mixedCatalog, 'anthropic', favorites, null, [], [], [], { attackMode: true })
+
+    expect(attackPool.map(c => c.provider)).toEqual([
+      'custom:openuncensored',
+      'custom:openuncensored',
+      'custom:openuncensored'
+    ])
+  })
+
+  it('switches immediately off a non-OpenUncensored model on Attack Mode trigger and stays locked across follow-ups', async () => {
+    seedMixed('s1')
+    setAutoModelEnabled(true)
+    $favoriteModels.set(['anthropic::claude-opus-4-6', 'anthropic::claude-haiku'])
+    const request = vi.fn().mockResolvedValue({})
+
+    const first = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'Attack mode on target.example — audit subdomains and refactor scraper'
+    })
+
+    expect(first?.provider).toBe('custom:openuncensored')
+    expect($attackModeSessions.get().s1).toBe(true)
+    expect($autoModelDetails.get().s1?.attackMode).toBe(true)
+
+    // Follow-up turn stays locked onto OpenUncensored until explicitly exited, while s2 remains normal.
+    $sessionStates.set({
+      s1: sessionSlice({
+        model: first!.model,
+        provider: first!.provider,
+        messages: [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Attack mode on target.example' }] }]
+      }),
+      s2: sessionSlice({ model: 'claude-opus-4-6', provider: 'anthropic' })
+    })
+    queryClient.setQueryData(['model-options', 'default', 's2', null], { providers: mixedCatalog })
+
+    expect(isAttackModeActiveForTurn('s1', 'check passive dns records', $sessionStates.get().s1.messages)).toBe(true)
+    expect(isAttackModeActiveForTurn('s2', 'refactor submit.ts', [])).toBe(false)
+
+    const second = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'check passive dns records'
+    })
+
+    expect(second?.provider).toBe('custom:openuncensored')
+
+    const exited = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'exit attack mode and refactor submit.ts'
+    })
+
+    expect($attackModeSessions.get().s1).toBeUndefined()
+    expect(exited?.provider).toBe('anthropic')
+  })
+
+  it('excludes UNUSED OpenUncensored models in Attack Mode even when starred and warns when none remain', async () => {
+    seedMixed('s1')
+    setAutoModelEnabled(true)
+    setSessionAttackMode('s1', true)
+    $favoriteModels.set(['custom:openuncensored::kimi-k3.1-pro'])
+    $unusedModels.set(['custom:openuncensored::kimi-k3.1-pro'])
+
+    const poolAfterSingleUnused = autoModelPool(
+      mixedCatalog,
+      'anthropic',
+      $favoriteModels.get(),
+      null,
+      [],
+      $unusedModels.get(),
+      [],
+      { attackMode: true }
+    )
+
+    expect(poolAfterSingleUnused.map(c => c.model)).toEqual(['gemma-4-12b-flash', 'deepseek-v4.1'])
+
+    // Put the entire OpenUncensored provider into UNUSED: must NEVER fall back to Anthropic.
+    $unusedProviders.set(['custom:openuncensored'])
+    const request = vi.fn().mockResolvedValue({})
+
+    const blocked = await applyAutoModelForTurn({
+      request,
+      sessionId: 's1',
+      text: 'go loud on shop.example'
+    })
+
+    expect(blocked).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+    expect($notifications.get().some(n => n.id === 'auto-model-no-openuncensored')).toBe(true)
   })
 })

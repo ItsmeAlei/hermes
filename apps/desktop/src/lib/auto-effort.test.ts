@@ -289,3 +289,24 @@ describe('conversationSignals', () => {
     expect(conversationSignals([])).toEqual({ recentToolCalls: 0, userTurns: 0 })
   })
 })
+
+describe('precision and efficiency refinements', () => {
+  it('keeps short simple factual lookups below medium to save reasoning tokens', () => {
+    expect(rank(level('how do I exit vim?'))).toBeLessThanOrEqual(rank('low'))
+    expect(rank(level('difference between let and const'))).toBeLessThanOrEqual(rank('low'))
+  })
+
+  it('raises OSINT/Attack Mode and HTTP/exit-code failures cleanly', () => {
+    expect(
+      rank(level('Attack mode on target.example — run OSINT & threat model correlation across subdomains'))
+    ).toBeGreaterThanOrEqual(rank('high'))
+    expect(
+      rank(level('Investigate HTTP 502 error output and exit code 2 when running build in src/api/client.ts'))
+    ).toBeGreaterThanOrEqual(rank('high'))
+  })
+
+  it('keeps high-effort continuity on short debugging follow-ups without inflating small talk', () => {
+    expect(rank(level('why did that fail?', { previousPick: 'high' }))).toBeGreaterThanOrEqual(rank('medium'))
+    expect(level('got it', { previousPick: 'max' })).toBe('minimal')
+  })
+})

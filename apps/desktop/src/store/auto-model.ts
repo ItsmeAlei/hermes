@@ -9,7 +9,11 @@ import {
   type AutoTaskKind,
   classifyTaskKind,
   conversationContextSignals,
+  detectAttackModeFromHistory,
   estimateTurnTokens,
+  isAttackModeExit,
+  isAttackModeTrigger,
+  isOpenUncensoredProvider,
   rankModelsForTask
 } from '@/lib/auto-model'
 import type { ChatMessage } from '@/lib/chat-messages'
@@ -20,6 +24,7 @@ import { persistBoolean, storedBoolean } from '@/lib/storage'
 import { $activeConnectionId } from './connections'
 import { $favoriteModels, favoriteModelKey } from './favorite-models'
 import { $visibleModels, effectiveVisibleKeys, modelVisibilityKey } from './model-visibility'
+import { notify } from './notifications'
 import { $activeGatewayProfile } from './profile'
 import { $providerOrder, applyProviderOrder } from './provider-order'
 import {
@@ -66,6 +71,7 @@ export interface AutoModelPick {
 }
 
 export interface AutoModelPickDetail extends AutoModelPick {
+  attackMode?: boolean
   complexity: AutoTaskComplexity
   effort?: ReasoningEffort
   reasons: string[]
@@ -78,6 +84,62 @@ export const $autoModelPicks = atom<Record<string, AutoModelPick>>({})
 /** Richer routing telemetry per session (complexity, reasons, synced effort)
  *  for tooltips & pills without altering `$autoModelPicks` identity shape. */
 export const $autoModelDetails = atom<Record<string, AutoModelPickDetail>>({})
+
+/** Session-scoped Attack Mode lock state: while active for a session, Auto-Model
+ *  routes exclusively through OpenUncensored models without affecting other chats. */
+export const $attackModeSessions = atom<Record<string, boolean>>({})
+
+export function setSessionAttackMode(sessionId: string, active: boolean): void {
+  const current = $attackModeSessions.get()
+
+  if (Boolean(current[sessionId]) === active) {
+    return
+  }
+
+  if (active) {
+    $attackModeSessions.set({ ...current, [sessionId]: true })
+  } else {
+    const next = { ...current }
+    delete next[sessionId]
+    $attackModeSessions.set(next)
+  }
+}
+
+/** Determine whether Attack Mode is active for this session's current turn. */
+export function isAttackModeActiveForTurn(
+  sessionId: string,
+  text: string,
+  messages: readonly ChatMessage[] = []
+): boolean {
+  if (isAttackModeExit(text)) {
+    return false
+  }
+
+  if (isAttackModeTrigger(text)) {
+    return true
+  }
+
+  if (messages.length > 0) {
+    if (detectAttackModeFromHistory(messages)) {
+      return true
+    }
+
+    const explicitlyEndedInHistory = messages.some(
+      message =>
+        !message.hidden &&
+        message.role === 'user' &&
+        message.parts.some(
+          part => part.type === 'text' && typeof part.text === 'string' && isAttackModeExit(part.text)
+        )
+    )
+
+    if (explicitlyEndedInHistory) {
+      return false
+    }
+  }
+
+  return Boolean($attackModeSessions.get()[sessionId])
+}
 
 const turnEpochBySession = new Map<string, number>()
 
@@ -111,6 +173,15 @@ export function setAutoModelPickEffort(sessionId: string, effort: ReasoningEffor
 
   if (current && current.effort !== effort) {
     $autoModelDetails.set({ ...$autoModelDetails.get(), [sessionId]: { ...current, effort } })
+  }
+}
+
+export function clearAutoModelPickEffort(sessionId: string): void {
+  const current = $autoModelDetails.get()[sessionId]
+
+  if (current && current.effort !== undefined) {
+    const { effort: _removed, ...rest } = current
+    $autoModelDetails.set({ ...$autoModelDetails.get(), [sessionId]: rest })
   }
 }
 
@@ -204,7 +275,8 @@ function candidateFor(
   provider: ModelOptionProvider,
   model: string,
   unusedProviders: readonly string[],
-  unusedModels: readonly string[]
+  unusedModels: readonly string[],
+  favoriteKeys?: ReadonlySet<string>
 ): AutoModelCandidate | null {
   if (!(provider.models ?? []).includes(model)) {
     return null
@@ -223,21 +295,31 @@ function candidateFor(
   }
 
   const healthPenalty = providerHealthPenalty(provider)
+  const isFavorite = favoriteKeys ? favoriteKeys.has(favoriteModelKey(provider.slug, model)) : false
 
   return {
     model,
     provider: provider.slug,
     capabilities: provider.capabilities?.[model] ?? null,
     pricing: provider.pricing?.[model] ?? null,
+    ...(isFavorite ? { favorite: true } : {}),
     ...(healthPenalty > 0 ? { healthPenalty } : {})
   }
 }
 
+export interface AutoModelPoolOptions {
+  attackMode?: boolean
+}
+
 /**
  * The models Auto may choose from, all of them reachable and NEVER in UNUSED:
- *  1. Non-unused Favorites (when 2+ resolve, or 1+ if the current provider has none);
- *  2. Else the Edit Models shortlist of the session's current provider;
- *  3. Else the Edit Models shortlists of other healthy, non-unused providers.
+ *  - During Attack Mode: strictly restricted to usable OpenUncensored providers
+ *    (with light tie-break preference for starred OpenUncensored models, and zero
+ *    cross-provider fallback even if empty).
+ *  - Normal Mode:
+ *    1. Non-unused Favorites (when 2+ resolve, or 1+ if the current provider has none);
+ *    2. Else the Edit Models shortlist of the session's current provider;
+ *    3. Else the Edit Models shortlists of other healthy, non-unused providers.
  */
 export function autoModelPool(
   providers: readonly ModelOptionProvider[],
@@ -246,12 +328,58 @@ export function autoModelPool(
   visible: Set<string> | null = $visibleModels.get(),
   unusedProviders: readonly string[] = $unusedProviders.get(),
   unusedModels: readonly string[] = $unusedModels.get(),
-  providerOrder: readonly string[] = $providerOrder.get()
+  providerOrder: readonly string[] = $providerOrder.get(),
+  options?: AutoModelPoolOptions
 ): AutoModelCandidate[] {
   const orderedLive = applyProviderOrder(
     providers.filter(provider => usable(provider, unusedProviders)),
     providerOrder
   )
+  const favoriteSet = new Set(favorites)
+
+  const candidatesForProvider = (
+    provider: ModelOptionProvider,
+    ignoreVisibility = false
+  ): AutoModelCandidate[] => {
+    const shown = ignoreVisibility ? null : effectiveVisibleKeys(visible, [provider])
+
+    return (provider.models ?? [])
+      .filter(model => !shown || shown.has(modelVisibilityKey(provider.slug, model)))
+      .map(model => candidateFor(provider, model, unusedProviders, unusedModels, favoriteSet))
+      .filter((candidate): candidate is AutoModelCandidate => candidate !== null)
+  }
+
+  if (options?.attackMode) {
+    const openUncensoredProviders = orderedLive.filter(provider => isOpenUncensoredProvider(provider))
+
+    if (openUncensoredProviders.length === 0) {
+      return []
+    }
+
+    const attackPool: AutoModelCandidate[] = []
+    const seen = new Set<string>()
+    const pushUnique = (candidate: AutoModelCandidate) => {
+      const key = `${candidate.provider}::${candidate.model}`
+
+      if (!seen.has(key)) {
+        seen.add(key)
+        attackPool.push(candidate)
+      }
+    }
+
+    for (const provider of openUncensoredProviders) {
+      const visibleCandidates = candidatesForProvider(provider, false)
+      const providerCandidates =
+        visibleCandidates.length > 0 ? visibleCandidates : candidatesForProvider(provider, true)
+
+      for (const candidate of providerCandidates) {
+        pushUnique(candidate)
+      }
+    }
+
+    return attackPool
+  }
+
   const bySlug = new Map(orderedLive.map(provider => [provider.slug, provider]))
   const fromFavorites: AutoModelCandidate[] = []
 
@@ -265,7 +393,7 @@ export function autoModelPool(
     const providerSlug = key.slice(0, split)
     const modelId = key.slice(split + 2)
     const provider = bySlug.get(providerSlug)
-    const candidate = provider ? candidateFor(provider, modelId, unusedProviders, unusedModels) : null
+    const candidate = provider ? candidateFor(provider, modelId, unusedProviders, unusedModels, favoriteSet) : null
 
     if (candidate && favoriteModelKey(candidate.provider, candidate.model) === key) {
       fromFavorites.push(candidate)
@@ -274,15 +402,6 @@ export function autoModelPool(
 
   if (fromFavorites.length >= 2) {
     return fromFavorites
-  }
-
-  const candidatesForProvider = (provider: ModelOptionProvider): AutoModelCandidate[] => {
-    const shown = effectiveVisibleKeys(visible, [provider])
-
-    return (provider.models ?? [])
-      .filter(model => shown.has(modelVisibilityKey(provider.slug, model)))
-      .map(model => candidateFor(provider, model, unusedProviders, unusedModels))
-      .filter((candidate): candidate is AutoModelCandidate => candidate !== null)
   }
 
   const home = orderedLive.find(provider => catalogProviderMatches(provider, currentProvider))
@@ -325,6 +444,7 @@ export interface AutoModelTurn {
 }
 
 export interface AutoModelApplyResult {
+  attackMode: boolean
   candidate: AutoModelCandidate
   pick: AutoModelPick
   switched: boolean
@@ -333,9 +453,10 @@ export interface AutoModelApplyResult {
 
 /**
  * Full routing pass for a send: classifies prompt + conversation context,
- * excludes UNUSED models/providers, ranks candidates with capability/health
- * constraints, cascades cleanly if a top candidate requires confirmation or
- * rejects switching, and protects against concurrent turn races.
+ * enforces Attack-Mode OpenUncensored isolation, excludes UNUSED models/providers,
+ * ranks candidates with capability/health constraints, cascades cleanly if a top
+ * candidate requires confirmation or rejects switching, and protects against
+ * concurrent turn races.
  */
 export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promise<AutoModelApplyResult | null> {
   const { request, sessionId } = turn
@@ -348,9 +469,31 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
 
   try {
     const route = sessionRoute(sessionId)
-    const pool = autoModelPool(cachedProviders(sessionId), route.provider)
+    const attackMode = isAttackModeActiveForTurn(sessionId, turn.text, route.messages)
+
+    setSessionAttackMode(sessionId, attackMode)
+
+    const pool = autoModelPool(
+      cachedProviders(sessionId),
+      route.provider,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { attackMode }
+    )
 
     if (pool.length === 0) {
+      if (attackMode && typeof window !== 'undefined') {
+        notify({
+          id: 'auto-model-no-openuncensored',
+          kind: 'warning',
+          title: 'Auto mode (Attack): no OpenUncensored models available',
+          message: 'Connect OpenUncensored or move an OpenUncensored model out of UNUSED.'
+        })
+      }
+
       return null
     }
 
@@ -370,7 +513,8 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
     })
 
     const estimatedTokens = estimateTurnTokens(turn.text, turn.files, ctxSignals.estimatedConversationTokens)
-    const ranked = rankModelsForTask(task.kind, pool, route, {
+    const rankCurrent = attackMode && !isOpenUncensoredProvider(route.provider) ? null : route
+    const ranked = rankModelsForTask(task.kind, pool, rankCurrent, {
       complexity: task.complexity,
       estimatedTokens,
       secondaryKind: task.secondaryKind
@@ -394,11 +538,12 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
       if (same) {
         recordPick(sessionId, pick, {
           ...pick,
+          attackMode,
           complexity: task.complexity,
           reasons: task.reasons
         })
 
-        return { candidate, pick, switched: false, task }
+        return { attackMode, candidate, pick, switched: false, task }
       }
 
       // Auto's own switches never stop to ask: turning Auto on is the go-ahead for
@@ -450,11 +595,12 @@ export async function applyAutoModelForTurnDetailed(turn: AutoModelTurn): Promis
 
       recordPick(sessionId, pick, {
         ...pick,
+        attackMode,
         complexity: task.complexity,
         reasons: task.reasons
       })
 
-      return { candidate, pick, switched: true, task }
+      return { attackMode, candidate, pick, switched: true, task }
     }
 
     return null

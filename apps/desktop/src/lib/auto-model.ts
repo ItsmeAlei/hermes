@@ -40,6 +40,43 @@ export interface AutoModelCandidate {
   pricing?: ModelPricing | null
   /** Optional penalty derived from near-exhausted provider quotas/limits. */
   healthPenalty?: number
+  /** True when starred in Favorites inside OpenUncensored (light tie-break boost). */
+  favorite?: boolean
+}
+
+type ModelCapabilitiesWithVision = ModelCapabilities & { vision?: boolean }
+
+function normalizeProviderToken(value: string): string {
+  return value.trim().toLowerCase().replace(/^custom:/, '').replace(/[\s_-]+/g, '')
+}
+
+/** Strict OpenUncensored provider identity matcher (`openuncensored`, `custom:openuncensored`,
+ *  display name `"OpenUncensored"`, or matching aliases). Never matches OpenRouter, OpenAI, etc. */
+export function isOpenUncensoredProvider(
+  provider:
+    | string
+    | {
+        aliases?: readonly string[] | null
+        name?: string | null
+        slug?: string | null
+      }
+    | null
+    | undefined
+): boolean {
+  if (!provider) {
+    return false
+  }
+
+  const tokens =
+    typeof provider === 'string'
+      ? [provider]
+      : [provider.slug ?? '', provider.name ?? '', ...(provider.aliases ?? [])]
+
+  return tokens.some(token => {
+    const normalized = normalizeProviderToken(token)
+
+    return normalized === 'openuncensored' || normalized.startsWith('openuncensored')
+  })
 }
 
 export interface AutoModelRankOptions {
@@ -60,7 +97,7 @@ const CONTINUATION =
   /^(ok(ay)?|k|yes|yep|yeah|sure|go|go ahead|go on|do it|continue|keep going|proceed|next|carry on|sounds good|lgtm|ship it|resume|try again)[\s!.,]*$/i
 
 const FOLLOW_UP_CUE =
-  /\b(fix (that|this|it|line\b)|now (add|update|do|fix|test|run)|also (add|update|check)|what about|why did (that|this|it)|make (it|that)|change (it|that)|do the same|still (failing|broken|happening)|didn'?t work|push it|commit it|test it|run it|use (that|this))\b/i
+  /\b(fix (that|this|it|line\b)|now (add|update|do|fix|test|run)|also (add|update|check)|what about( edge cases| errors| tests| performance)?|why did (that|this|it)|explain (that|this|why)|show (me )?(the )?diff|try option \d+|do the next (one|step|part)|make (it|that)|change (it|that)|do the same|still (failing|broken|happening)|didn'?t work|push it|commit it|test it|run it|use (that|this))\b|^why\??$/i
 
 const FENCED_CODE = /```/
 const INLINE_CODE_SYNTAX = /`[^`]+(?:\(\)|=>|::|\.[a-z_]\w*|=)[^`]*`/i
@@ -74,6 +111,15 @@ const CODE_FILE =
 const CODE_WORDS =
   /\b(code|coding|function|method|class|interface|type|refactor(ing)?|compile[sd]?|compiler|build (error|fails?)|stack ?trace|bug|debug(ging)?|unit tests?|test suite|vitest|pytest|jest|lint(er)?|oxlint|typescript|javascript|python|rust|golang|java|c\+\+|c#|kotlin|swift|sql|regex|api|endpoint|schema|migration|repo(sitory)?|git|commit|pull request|\bpr\b|branch|merge|npm|pnpm|pip|cargo|docker(file)?|script|snippet|implement(ation)?|codebase|variable|null pointer|segfault|async|promise|hook|component|store|ipc|electron)\b/i
 
+const AGENTIC_CUE =
+  /\b(run (the )?(tests?|suite|build|lint|script|command)|git (diff|rebase|bisect|log|status|cherry-pick)|codebase audit|repo(sitory)? audit|multi-step|step[- ]by[- ]step (fix|plan|workflow|execution)|inspect (the )?(files|logs|repo)|fix and verify|search the codebase)\b/i
+
+const STRUCTURED_CODE_CUE =
+  /\b(sql (query|migration|join|schema)|regex(p)?|regular expression|jq|awk|sed|json schema|zod schema|pydantic|dataclass)\b/i
+
+const STRUCTURED_EXTRACT_CUE =
+  /\b(extract|parse|normali[sz]e|convert|format|transform|tabular|csv|tsv|yaml|toml|xml|json|markdown table|key[- ]value|summari[sz]e (into|as))\b/i
+
 const HEAVY_CODING_WORDS =
   /\b(refactor(ing)?|re-?architect|architecture|system design|migrat(e|ion|ing)|rewrite|root[- ]cause|race condition|deadlock|concurren(t|cy)|memory leak|security (audit|review)|vulnerab(le|ility)|distributed|across the (codebase|repo|project)|end[- ]to[- ]end)\b/i
 
@@ -83,12 +129,73 @@ const REASONING_WORDS =
   /\b(prove|proof|derive|theorem|lemma|equation|integral|probability|statistic(s|al)?|calculate|compute|math(s|ematics)?|logic(al)?|puzzle|riddle|trade-?offs?|pros and cons|compare|analy[sz]e|analysis|evaluate|strategy|plan(ning)?|decide|decision|why does|why do|why is|what if|reason(ing)? (about|through)|step[- ]by[- ]step|think (hard|carefully|deeply)|make no mistakes|ultrathink)\b/i
 
 const CREATIVE_WORDS =
-  /\b(story|short story|poem|poetry|essay|blog post|article|newsletter|cover letter|speech|script|dialogue|fiction|narrative|rewrite (this|my) (email|post|article|draft)|copywriting|tagline|slogan|brainstorm)\b/i
+  /\b(story|short story|poem|poetry|essay|blog post|article|newsletter|cover letter|speech|script|screenplay|dialogue|fiction|narrative|roleplay|\brp\b|character (sheet|profile|voice|backstory)|persona|worldbuilding|lore|rewrite (this|my|it) (email|post|article|draft|in the style)|copywriting|tagline|slogan|brainstorm)\b/i
+
+const ATTACK_MODE_EXIT =
+  /\b((end|exit|stop|leave|disable|deactivate|turn\s+off|cancel|quit)\s+attack\s+mode|attack\s+mode\s+(off|over|done|ended|disabled)|stand\s+down|go\s+quiet|normal\s+mode|(no|not|without|outside|don'?t\s+(use|run|enable))\s+attack\s+mode)\b/i
+
+const ATTACK_MODE_TRIGGER = /\b(attack\s+mode|go\s+loud)\b/i
+
+const ATTACK_OSINT_CUE =
+  /\b(attack\s+mode|go\s+loud|osint|vulnerability\s+sweep|pentest|penetration\s+test|dossier|threat\s+model|recon(naissance)?)\b/i
+
+/** True when user text explicitly ends or declines Attack Mode. */
+export function isAttackModeExit(text: string): boolean {
+  return ATTACK_MODE_EXIT.test(text)
+}
+
+/** True when user text activates Attack Mode (unless it is an exit/negation phrase). */
+export function isAttackModeTrigger(text: string): boolean {
+  return !ATTACK_MODE_EXIT.test(text) && ATTACK_MODE_TRIGGER.test(text)
+}
+
+/** Replay visible user messages (and optional pending prompt) in order to determine
+ *  whether Attack Mode is currently active in a session. */
+export function detectAttackModeFromHistory(
+  messages: readonly ChatMessage[],
+  currentText?: string
+): boolean {
+  let active = false
+
+  for (const message of messages) {
+    if (message.hidden || message.role !== 'user') {
+      continue
+    }
+
+    const msgText = message.parts
+      .filter(part => part.type === 'text' && typeof part.text === 'string')
+      .map(part => (part.type === 'text' ? part.text : ''))
+      .join('\n')
+      .trim()
+
+    if (!msgText) {
+      continue
+    }
+
+    if (isAttackModeExit(msgText)) {
+      active = false
+    } else if (isAttackModeTrigger(msgText)) {
+      active = true
+    }
+  }
+
+  const trimmedCurrent = (currentText ?? '').trim()
+
+  if (trimmedCurrent) {
+    if (isAttackModeExit(trimmedCurrent)) {
+      active = false
+    } else if (isAttackModeTrigger(trimmedCurrent)) {
+      active = true
+    }
+  }
+
+  return active
+}
 
 const words = (text: string): number => text.split(/\s+/).filter(Boolean).length
 
 /** Long-context thresholds: past these the window matters more than anything else. */
-export const LONG_CONTEXT_WORDS = 2500
+export const LONG_CONTEXT_WORDS = 1500
 export const LONG_CONTEXT_FILES = 3
 export const LONG_CONTEXT_TOKENS = 48_000
 
@@ -198,18 +305,31 @@ export function classifyTaskKind(signals: AutoModelSignals): AutoTaskDecision {
     reasons.push('code-words')
   }
 
+  const agentic = AGENTIC_CUE.test(text)
+
+  if (agentic) {
+    coding += 2
+    reasons.push('agentic-workflow')
+  }
+
+  if (STRUCTURED_CODE_CUE.test(text)) {
+    coding += 1
+    reasons.push('structured-code')
+  }
+
   if ((signals.recentToolCalls ?? 0) >= 3) {
     coding += 1
     reasons.push('tool-run')
   }
 
-  const heavyCoding = HEAVY_CODING_WORDS.test(text)
+  const heavyCoding = HEAVY_CODING_WORDS.test(text) || agentic
   const lightCoding =
     !heavyCoding && coding > 0 && count <= 14 && LIGHT_CODING_WORDS.test(text) && !ERROR_OUTPUT.test(text)
-  const isCoding = coding >= 2 || (coding >= 1 && (count > 6 || signals.recentCodingContext === true))
+  const isCoding = coding >= 2 || (coding >= 1 && (count > 6 || files >= 1 || signals.recentCodingContext === true))
   const difficulty = classifyTaskDifficulty(signals)
   const hardDifficulty = ['high', 'xhigh', 'max', 'ultra'].includes(difficulty.level)
-  const reasoningPrompt = REASONING_WORDS.test(text) && difficulty.score >= 0
+  const reasoningPrompt = (REASONING_WORDS.test(text) && difficulty.score >= 0) || ATTACK_OSINT_CUE.test(text)
+  const structuredExtract = STRUCTURED_EXTRACT_CUE.test(text)
 
   // Multimodal images require a vision-capable model first; attach coding/reasoning context as secondaryKind.
   if (images > 0) {
@@ -235,7 +355,8 @@ export function classifyTaskKind(signals: AutoModelSignals): AutoTaskDecision {
     count >= LONG_CONTEXT_WORDS ||
     text.length >= LONG_CONTEXT_WORDS * 6 ||
     files >= LONG_CONTEXT_FILES ||
-    totalTokens >= LONG_CONTEXT_TOKENS
+    totalTokens >= LONG_CONTEXT_TOKENS ||
+    (count >= 900 && files >= 1)
   ) {
     const longReason =
       count >= LONG_CONTEXT_WORDS || text.length >= LONG_CONTEXT_WORDS * 6
@@ -258,19 +379,19 @@ export function classifyTaskKind(signals: AutoModelSignals): AutoTaskDecision {
     }
   }
 
-  // Contextual short follow-ups stay on the active coding/reasoning/vision tier unless the user switches topic.
+  // Contextual short follow-ups & active coding/reasoning continuity prevent jarring downgrades mid-task.
   if (
     !files &&
-    count <= 14 &&
+    count <= 18 &&
     signals.previousKind &&
     signals.previousKind !== 'chat' &&
-    FOLLOW_UP_CUE.test(text) &&
-    !CREATIVE_WORDS.test(text)
+    !CREATIVE_WORDS.test(text) &&
+    FOLLOW_UP_CUE.test(text)
   ) {
     return {
       complexity: signals.previousComplexity ?? 'standard',
       kind: signals.previousKind,
-      reasons: [...reasons, 'follow-up']
+      reasons: [...reasons, 'follow-up-continuity']
     }
   }
 
@@ -301,9 +422,29 @@ export function classifyTaskKind(signals: AutoModelSignals): AutoTaskDecision {
     }
   }
 
-  const chatComplexity: AutoTaskComplexity = count <= 14 && difficulty.score <= 0 ? 'light' : 'standard'
+  if (
+    !files &&
+    count <= 18 &&
+    signals.recentCodingContext === true &&
+    (signals.previousKind === 'coding' || signals.previousKind === 'reasoning') &&
+    !CREATIVE_WORDS.test(text) &&
+    !structuredExtract
+  ) {
+    return {
+      complexity: signals.previousComplexity ?? 'standard',
+      kind: signals.previousKind,
+      reasons: [...reasons, 'follow-up-continuity']
+    }
+  }
 
-  return { complexity: chatComplexity, kind: 'chat', reasons: [...reasons, 'light'] }
+  if (structuredExtract) {
+    return { complexity: 'standard', kind: 'chat', reasons: [...reasons, 'structured'] }
+  }
+
+  const chatComplexity: AutoTaskComplexity =
+    files === 0 && count <= 14 && difficulty.score <= 0 ? 'light' : 'standard'
+
+  return { complexity: chatComplexity, kind: 'chat', reasons: [...reasons, chatComplexity] }
 }
 
 // Generic capability/tier/modality hints extracted from catalog model IDs.
@@ -319,6 +460,19 @@ const VISION_HINT =
 const TEXT_ONLY_HINT =
   /(^|[-_/.:])(codestral|devstral|coder-only|deepseek-coder|deepseek-r1-distill|text-only|completion)([-_/.:]|$)/i
 
+// OpenUncensored model-family heuristics aligned with gateway/telegram_auto.py while
+// staying resilient to new or renamed catalog slugs.
+const OPENUNCENSORED_VISION_HINT =
+  /(gemma[-_]?4|qwen[-_]?4|qwen[-_]?3\.8|glm[-_]?5|kimi[-_]?k3|mimo[-_]?v2\.6|pixtral|llava|internvl|minicpm[-_]?v|molmo)/i
+const OPENUNCENSORED_TEXT_ONLY_HINT =
+  /(deepseek[-_]?r1|distill|mythomax|remm|cydonia|magnum|hermes[-_]?4[-_]?405b)/i
+const OPENUNCENSORED_CREATIVE_HINT =
+  /(abliterated|venice|uncensored|mythomax|remm|cydonia|magnum|hermes[-_]?4|gemma[-_]?4|roleplay|\brp\b)/i
+const OPENUNCENSORED_FRONTIER_HINT =
+  /(kimi[-_]?k3\.1[-_]?pro|glm[-_]?5\.3|deepseek[-_]?v4\.1|qwen[-_]?4|qwen[-_]?3\.8|mimo[-_]?v2\.6)/i
+const OPENUNCENSORED_FAST_HINT =
+  /(flash|lite|mini|nano|haiku|small|instant|fast|gemma[-_]?4[-_]?e?4b|gemma[-_]?4[-_]?12b|\b[3478]b\b)/i
+
 const inputPrice = (pricing?: ModelPricing | null): null | number => {
   if (!pricing) {
     return null
@@ -333,20 +487,41 @@ const inputPrice = (pricing?: ModelPricing | null): null | number => {
   return Number.isFinite(value) ? value : null
 }
 
-/** True when a candidate clearly fails a hard requirement (context overflow or non-vision). */
+/** True when a candidate clearly fails a hard requirement (context overflow, non-vision,
+ *  or fast/non-thinking model during a heavy coding/reasoning turn). */
 function failsHardRequirement(
   kind: AutoTaskKind,
   candidate: AutoModelCandidate,
   options?: AutoModelRankOptions
 ): boolean {
-  const context = candidate.capabilities?.context_window ?? 0
+  const caps = candidate.capabilities as ModelCapabilitiesWithVision | null | undefined
+  const context = caps?.context_window ?? 0
   const needed = options?.estimatedTokens ?? 0
 
   if (needed > 0 && context > 0 && context < needed * 1.15) {
     return true
   }
 
-  if (kind === 'vision' && TEXT_ONLY_HINT.test(candidate.model) && !VISION_HINT.test(candidate.model)) {
+  if (kind === 'vision') {
+    if (caps?.vision === false) {
+      return true
+    }
+
+    if (
+      caps?.vision !== true &&
+      (TEXT_ONLY_HINT.test(candidate.model) || OPENUNCENSORED_TEXT_ONLY_HINT.test(candidate.model)) &&
+      !VISION_HINT.test(candidate.model)
+    ) {
+      return true
+    }
+  }
+
+  if (
+    (kind === 'coding' || kind === 'reasoning') &&
+    options?.complexity === 'heavy' &&
+    caps?.fast === true &&
+    caps?.reasoning === false
+  ) {
     return true
   }
 
@@ -360,12 +535,14 @@ export function scoreModelForTask(
   options?: AutoModelRankOptions
 ): number {
   const id = candidate.model
-  const caps = candidate.capabilities
-  const small = SMALL_HINT.test(id)
+  const caps = candidate.capabilities as ModelCapabilitiesWithVision | null | undefined
+  const small = SMALL_HINT.test(id) || OPENUNCENSORED_FAST_HINT.test(id)
   const large = LARGE_HINT.test(id)
   const midStrong = MID_STRONG_HINT.test(id)
   const codeSpecialized = CODE_HINT.test(id)
   const thinking = THINKING_HINT.test(id) || caps?.reasoning === true
+  const frontier = OPENUNCENSORED_FRONTIER_HINT.test(id)
+  const creativeFamily = OPENUNCENSORED_CREATIVE_HINT.test(id)
   const context = caps?.context_window ?? 0
   const price = inputPrice(candidate.pricing)
   const complexity = options?.complexity ?? 'standard'
@@ -380,6 +557,7 @@ export function scoreModelForTask(
       score += small ? 3 : 0
       score += caps?.fast ? 1 : 0
       score -= large ? 2 : 0
+      score -= frontier && !small ? 1 : 0
       score -= THINKING_HINT.test(id) ? 1 : 0
 
       if (price !== null) {
@@ -390,6 +568,7 @@ export function scoreModelForTask(
     case 'coding':
       score += codeSpecialized ? (complexity === 'heavy' ? 3.5 : 3) : 0
       score += large ? (complexity === 'heavy' ? 3 : 2) : 0
+      score += frontier ? (complexity === 'heavy' ? 1.5 : 1) : 0
       score += !large && !small && midStrong ? 1.25 : 0
       score += thinking ? (complexity === 'heavy' ? 1.5 : 1) : 0
       score -= small ? (complexity === 'light' ? 0.5 : complexity === 'heavy' ? 3 : 2) : 0
@@ -398,19 +577,33 @@ export function scoreModelForTask(
     case 'reasoning':
       score += thinking ? (complexity === 'heavy' ? 3.5 : 3) : 0
       score += large ? (complexity === 'heavy' ? 3 : 2) : 0
+      score += frontier ? (complexity === 'heavy' ? 1.5 : 1) : 0
       score += !large && !small && midStrong ? 1 : 0
       score -= small ? (complexity === 'heavy' ? 3 : 2) : 0
       break
     case 'creative':
       score += large ? 2.5 : 0
+      score += creativeFamily ? 3 : 0
       score += !large && !small && midStrong ? 2 : 0
       score -= codeSpecialized ? 1.5 : 0
       score -= small ? 1.5 : 0
       break
-    case 'vision':
-      score += VISION_HINT.test(id) ? 4 : 0
-      score -= TEXT_ONLY_HINT.test(id) ? 6 : 0
+    case 'vision': {
+      if (caps?.vision === true) {
+        score += 4
+      } else if (caps?.vision === false) {
+        score -= 6
+      } else {
+        const visionCapable = VISION_HINT.test(id) || OPENUNCENSORED_VISION_HINT.test(id)
+        const textOnly =
+          (TEXT_ONLY_HINT.test(id) || OPENUNCENSORED_TEXT_ONLY_HINT.test(id)) && !VISION_HINT.test(id)
+
+        score += visionCapable ? 4 : 0
+        score -= textOnly ? 6 : 0
+      }
+
       score += large ? 1.5 : midStrong ? 1 : 0
+      score += frontier ? 0.75 : 0
       score -= small ? 1 : 0
 
       if (options?.secondaryKind === 'coding') {
@@ -421,11 +614,13 @@ export function scoreModelForTask(
       }
 
       break
+    }
     case 'long-context':
       // log2 steps over 32k: 64k=1, 128k=2, 256k=3, 1M=5. Unknown windows score 0.
       score += context > 32_000 ? Math.log2(context / 32_000) * 1.5 : 0
       score -= context > 0 && context < 32_000 ? 3 : 0
       score += large ? 0.5 : 0
+      score += frontier ? 0.5 : 0
 
       if (options?.secondaryKind === 'coding') {
         score += codeSpecialized ? 1.5 : 0
@@ -434,6 +629,11 @@ export function scoreModelForTask(
       }
 
       break
+  }
+
+  // Light tie-break preference for starred OpenUncensored models within the same tier.
+  if (candidate.favorite) {
+    score += 0.5
   }
 
   score -= candidate.healthPenalty ?? 0
@@ -500,7 +700,8 @@ export function syncAutoEffortWithTask(
   switch (task.kind) {
     case 'chat':
       if (!explicitDepth) {
-        const cap: ReasoningEffort = task.complexity === 'light' ? 'low' : 'medium'
+        const cap: ReasoningEffort =
+          task.complexity === 'light' ? (difficulty.score <= -1 ? 'minimal' : 'low') : 'medium'
 
         level = minEffort(level, cap)
         reasons.push(`sync-chat-${cap}`)
@@ -509,8 +710,11 @@ export function syncAutoEffortWithTask(
       break
     case 'coding':
       if (task.complexity === 'heavy') {
-        level = maxEffort(level, 'high')
-        reasons.push('sync-coding-heavy')
+        const heavyFloor: ReasoningEffort =
+          difficulty.reasons.includes('max-depth-request') || difficulty.score >= 5 ? 'max' : 'high'
+
+        level = maxEffort(level, heavyFloor)
+        reasons.push(`sync-coding-${heavyFloor}`)
       } else if (task.complexity === 'standard') {
         level = maxEffort(level, 'medium')
         reasons.push('sync-coding-standard')
@@ -520,14 +724,24 @@ export function syncAutoEffortWithTask(
       }
 
       break
-    case 'reasoning':
-      level = maxEffort(level, task.complexity === 'heavy' ? 'high' : 'medium')
-      reasons.push('sync-reasoning')
+    case 'reasoning': {
+      const floor: ReasoningEffort =
+        task.complexity === 'heavy'
+          ? difficulty.reasons.includes('max-depth-request') || difficulty.score >= 5
+            ? 'max'
+            : 'high'
+          : 'medium'
+
+      level = maxEffort(level, floor)
+      reasons.push(`sync-reasoning-${floor}`)
       break
+    }
     case 'vision':
       level = maxEffort(
         level,
-        task.secondaryKind === 'coding' || task.complexity === 'heavy' ? 'high' : 'medium'
+        task.secondaryKind === 'coding' || task.secondaryKind === 'reasoning' || task.complexity === 'heavy'
+          ? 'high'
+          : 'medium'
       )
       reasons.push('sync-vision')
       break
