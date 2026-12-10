@@ -85,7 +85,8 @@ import {
   setSidebarOpen,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
-  sidebarSide
+  sidebarSide,
+  toggleSidebarNavMenuOpen
 } from '@/store/layout'
 import { $overviewOpen, closeOverviewPane, openOverviewPane, OVERVIEW_PANE_ID } from '@/store/overview-pane'
 import { $portalStatusBarOpen, setPortalStatusBarOpen } from '@/store/portal-status-bar'
@@ -148,6 +149,11 @@ import { bindLayoutSides } from './layout-sides'
 import { FilesPane, LogsPane, ReviewPaneContent } from './panes'
 import { PluginPreviewConsentDialog } from './plugin-preview-consent-dialog'
 import { LayoutTreeCover } from './route-cover'
+import {
+  SessionsMenuTabChevron,
+  SessionsMenuTabTitle,
+  sessionsMenuTabTitleText
+} from './sessions-menu-tab'
 import { ContribWiring, WiredPane } from './wiring'
 import { WorkspacePageHeaderHostContext } from './workspace-page-header'
 
@@ -221,7 +227,7 @@ const sessionsPane = {
   area: 'panes',
   // String fallback only (menus, drag ghosts); the tab itself renders
   // `tabTitle` below so the strip follows `display.language` once it loads.
-  title: translateNow('sidebar.sessions'),
+  title: sessionsMenuTabTitleText(),
   // Collapsible: leaves the grid on narrow viewports (edge overlay instead).
   // dock: where a RE-ADOPTED pane lands (healed from a stale dismissal) —
   // its default-ish spot beside main, not a random same-placement stack.
@@ -233,8 +239,10 @@ const sessionsPane = {
     // Standing chrome: no close gestures at all — the tab is shown/hidden
     // (zone menu Show/Hide rows + the auto-registered ⌘K toggle below).
     hideOnly: true,
-    tabTitle: () => <LocalizedTabTitle select={t => t.sidebar.sessions} />,
-    tabTitleText: () => translateNow('sidebar.sessions'),
+    onActiveTabClick: toggleSidebarNavMenuOpen,
+    tabTitle: () => <SessionsMenuTabTitle />,
+    tabTitleText: sessionsMenuTabTitleText,
+    tabTrail: () => <SessionsMenuTabChevron />,
     width: `var(--sessions-pane-width, ${SIDEBAR_DEFAULT_WIDTH}px)`,
     // The redesign's rows and New-session split need more room (portal-sidebar.css).
     minWidth: `var(--sessions-pane-min-width, ${SIDEBAR_DEFAULT_WIDTH}px)`,

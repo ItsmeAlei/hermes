@@ -49,6 +49,7 @@ export const SIDEBAR_FILTERED_PAGE_SIZE = 300
 
 const SIDEBAR_AGENTS_GROUPED_STORAGE_KEY = 'hermes.desktop.agentsGroupedByWorkspace'
 const SIDEBAR_CRON_OPEN_STORAGE_KEY = 'hermes.desktop.sidebarCronOpen'
+const SIDEBAR_NAV_MENU_OPEN_STORAGE_KEY = 'hermes.desktop.sidebarNavMenuOpen'
 const SIDEBAR_MESSAGING_OPEN_STORAGE_KEY = 'hermes.desktop.sidebarMessagingOpen'
 const SIDEBAR_SESSION_ORDER_STORAGE_KEY = 'hermes.desktop.sessionOrder'
 const SIDEBAR_SESSION_ORDER_MANUAL_STORAGE_KEY = 'hermes.desktop.sessionOrder.manual'
@@ -235,6 +236,7 @@ export const $sidebarProjectsOpen = atom(true)
 // default (it only renders at all when cron sessions exist) so the
 // scheduler's `[IMPORTANT: …]` first-message previews don't spam recents.
 export const $sidebarCronOpen = persistentAtom(SIDEBAR_CRON_OPEN_STORAGE_KEY, false, Codecs.bool)
+export const $sidebarNavMenuOpen = persistentAtom(SIDEBAR_NAV_MENU_OPEN_STORAGE_KEY, true, Codecs.bool)
 // Messaging platform sections collapse by default (they can be numerous and
 // tall). We persist the ids the user has *explicitly expanded*, so the default
 // stays collapsed unless they've opened a platform before.
@@ -837,6 +839,14 @@ export function setSidebarProjectsOpen(open: boolean) {
 
 export function setSidebarCronOpen(open: boolean) {
   $sidebarCronOpen.set(open)
+}
+
+export function setSidebarNavMenuOpen(open: boolean) {
+  $sidebarNavMenuOpen.set(open)
+}
+
+export function toggleSidebarNavMenuOpen() {
+  $sidebarNavMenuOpen.set(!$sidebarNavMenuOpen.get())
 }
 
 export function toggleSidebarMessagingOpen(sourceId: string) {

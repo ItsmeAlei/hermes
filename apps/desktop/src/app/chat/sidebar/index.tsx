@@ -45,6 +45,7 @@ import {
   $sidebarFiltersActive,
   $sidebarGrouping,
   $sidebarMessagingOpenIds,
+  $sidebarNavMenuOpen,
   $sidebarOrdering,
   $sidebarPinsOpen,
   $sidebarPrDataWanted,
@@ -386,6 +387,7 @@ export function ChatSidebar({
   const navPrefs = useContributions(SIDEBAR_NAV_PREFS_AREA)
 
   const navItems = useSidebarNavItems(contributedNav, interfaceMode, navPrefs)
+  const navMenuOpen = useStore($sidebarNavMenuOpen)
 
   const panesFlipped = useStore($panesFlipped)
   const grouping = useStore($sidebarGrouping)
@@ -1588,9 +1590,10 @@ export function ChatSidebar({
       data-tour="sessions-sidebar"
     >
       <SidebarContent className="gap-0 overflow-hidden bg-transparent px-2.5">
-        <SidebarGroup className="shrink-0 p-0 pb-2 pt-[calc(var(--titlebar-height)+0.375rem)]">
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-px">
+        <SidebarGroup className={cn('shrink-0 p-0 pt-[calc(var(--titlebar-height)+0.375rem)]', navMenuOpen && 'pb-2')}>
+          {navMenuOpen && (
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-px">
               {navItems.map(item => {
                 const isInteractive = Boolean(item.action) || Boolean(item.route)
 
@@ -1713,6 +1716,7 @@ export function ChatSidebar({
               })}
             </SidebarMenu>
           </SidebarGroupContent>
+          )}
         </SidebarGroup>
 
         <SidebarStorageCorruptNotice />

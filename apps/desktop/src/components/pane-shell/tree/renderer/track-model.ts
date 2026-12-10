@@ -127,6 +127,10 @@ interface PaneChrome extends PaneSizing {
    *  the tab and the sidebar row render status/color from the ONE primitive
    *  (self-subscribing — it updates without the strip re-registering). */
   tabLead?: () => React.ReactNode
+  /** Optional trailing NODE inside this pane's TAB after the label (e.g. a dropdown chevron). */
+  tabTrail?: () => React.ReactNode
+  /** Optional callback fired when the user taps this tab while it is already active. */
+  onActiveTabClick?: () => void
   /** Mint another tab of THIS pane's kind — the strip's "+" while this pane is
    *  active. A Browser tab makes another Browser tab; a pane that is one of a
    *  kind (a file peek) leaves it absent and the strip falls back to the chat

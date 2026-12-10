@@ -851,6 +851,8 @@ export function TreeGroup({
   const closeTab = (paneId: string) => closeTabPane(paneId)
 
   const activateTab = (paneId: string) => {
+    const wasActive = paneId === activeId && !node.minimized
+
     noteActiveTreeGroup(node.id)
     clearTabSelection()
 
@@ -859,6 +861,10 @@ export function TreeGroup({
     }
 
     activateTreePane(node.id, paneId)
+
+    if (wasActive) {
+      paneChrome(paneFor(paneId)).onActiveTabClick?.()
+    }
   }
 
   // A pane whose store owns Close keeps the gesture even when the pane itself
@@ -1121,6 +1127,11 @@ export function TreeGroup({
                         </span>
                       ) : null}
                       <PaneTabLabel>{tabLabel(paneId)}</PaneTabLabel>
+                      {chrome.tabTrail ? (
+                        <span className="-ml-1 mr-1.5 flex shrink-0 items-center text-(--ui-text-tertiary)">
+                          {chrome.tabTrail()}
+                        </span>
+                      ) : null}
                     </PaneTab>
                   )
 
