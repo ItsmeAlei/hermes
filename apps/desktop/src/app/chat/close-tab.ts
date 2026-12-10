@@ -3,6 +3,7 @@ import { closeActiveTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { $workspaceIsPage } from '@/app/routes'
 import { closeFocusedSessionTab, closeFocusedToolTab } from '@/components/pane-shell/tree/store'
 import { isFocusWithin } from '@/lib/keybinds/combo'
+import { closeResponsePopupForSession, preserveResponsePopupForSession } from '@/lib/response-popup'
 import { requestFreshSession } from '@/store/profile'
 import { $activeSessionId, $selectedStoredSessionId } from '@/store/session'
 import { type SessionOwnerRoute, sessionOwnerRouteFromScope } from '@/store/session-request-router'
@@ -49,14 +50,23 @@ function promotedTileOwnerRoute(storedSessionId: string): SessionOwnerRoute | un
  * into main"; omitting it disables the promotion half.
  */
 export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession): boolean {
+  const closingRuntimeId = $activeSessionId.get()
+
   // Order matters — close the tile FIRST so the selection homes to the
   // workspace instead of re-fronting the tile.
   if (loadSessionIntoWorkspace) {
     const next = nextSessionTileForWorkspace()
 
     if (next) {
+      const tile = $sessionTiles.get().find(item => item.storedSessionId === next)
       const ownerRoute = promotedTileOwnerRoute(next)
+
+      if (tile?.runtimeId) {
+        preserveResponsePopupForSession(tile.runtimeId)
+      }
+
       closeSessionTile(next)
+      closeResponsePopupForSession(closingRuntimeId)
 
       if (ownerRoute) {
         loadSessionIntoWorkspace(next, ownerRoute)
@@ -72,6 +82,7 @@ export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession
     return false
   }
 
+  closeResponsePopupForSession(closingRuntimeId)
   requestFreshSession()
 
   return true

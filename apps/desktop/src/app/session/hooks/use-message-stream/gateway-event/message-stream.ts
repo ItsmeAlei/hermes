@@ -24,10 +24,10 @@ import { continueReplyPause, endContinuedReplyPause, markReplyPaused } from '@/s
 import { flashPetActivity, markPetUnread, setPetActivity } from '@/store/pet'
 import { clearAllPrompts } from '@/store/prompts'
 import { providerWaitText, setSessionProviderWait } from '@/store/provider-wait'
-import { setCurrentUsage, setTurnStartedAt } from '@/store/session'
+import { $sessions, setCurrentUsage, setTurnStartedAt } from '@/store/session'
 import { refreshSupportedSessionControlAfterTurn } from '@/store/session-control'
 import { $focusedStoredSessionId } from '@/store/session-focus'
-import { $sessionStates } from '@/store/session-states'
+import { $sessionStates, $sessionTiles } from '@/store/session-states'
 import { lightDesktopMessagingCompletion } from '@/store/session-unread'
 import { noteTaskFinished } from '@/store/starter-ideas'
 import { pruneFinishedSessionSubagents } from '@/store/subagents'
@@ -221,10 +221,23 @@ function handleMessageStart(ctx: GatewayEventContext): boolean {
   // if credits are still exhausted the next failure re-raises it.
   clearBillingBlock(sessionId)
 
-  if (isActiveEvent) {
-    triggerHaptic('streamStart')
+  const tile = $sessionTiles.get().find(item => item.runtimeId === sessionId)
+
+  if (isActiveEvent || tile) {
+    if (isActiveEvent) {
+      triggerHaptic('streamStart')
+    }
+
+    const sessionState = sessionStateByRuntimeIdRef.current.get(sessionId)
+    const storedId = tile?.storedSessionId ?? sessionState?.storedSessionId
+    const sessionRow = storedId
+      ? $sessions.get().find(row => row.id === storedId || row._lineage_root_id === storedId)
+      : undefined
+    const sessionTitle = tile?.workspaceTabTitle?.trim() || sessionRow?.title?.trim() || undefined
+
     beginResponsePopupTurn(sessionId, {
-      question: latestUserQuestion(sessionStateByRuntimeIdRef.current.get(sessionId)?.messages),
+      question: latestUserQuestion(sessionState?.messages),
+      ...(sessionTitle ? { sessionTitle } : {}),
       turnId: turnId || undefined
     })
   }

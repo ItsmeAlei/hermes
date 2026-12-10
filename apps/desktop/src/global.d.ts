@@ -356,12 +356,15 @@ declare global {
       showResponsePopup?: (payload: {
         question?: string
         sessionId: string
+        sessionTitle?: string
         status: 'done' | 'error' | 'streaming'
         text: string
         turnKey: string
       }) => Promise<boolean>
       /** Close the floating response popup window (all popups when turnKey is omitted). */
       closeResponsePopup?: (turnKey?: string) => Promise<boolean>
+      /** Close the floating response popup belonging to a specific closed session. */
+      closeResponsePopupForSession?: (sessionId: string) => Promise<boolean>
       /** Launch -> ready ms for the first caller per app launch, null afterwards. Absent on older shells. */
       claimStartupLatency?: () => Promise<null | number>
       requestMicrophoneAccess: () => Promise<boolean>

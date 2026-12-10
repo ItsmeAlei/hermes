@@ -35,6 +35,11 @@ import { resolveRememberedActivePane, workspaceScopeKey } from '@/components/pan
 import type { WorkspaceMode } from '@/contrib/types'
 import { dropBrowserProfilePrefs, migrateBrowserProfilePrefs } from '@/lib/browser-profile-prefs'
 import { finalizeInterruptedMessages, sealOpenToolParts } from '@/lib/chat-messages'
+import {
+  closeAllResponsePopups,
+  closeResponsePopupForSession,
+  consumePreservedResponsePopup
+} from '@/lib/response-popup'
 import { tileFocusStampOnFocusChange } from '@/lib/session-timer-since'
 import { stableArray } from '@/lib/stable-array'
 import { readJson, writeJson } from '@/lib/storage'
@@ -1029,6 +1034,7 @@ export function clearAllSessionStates() {
   settledExpiry.clear()
   unconfirmedReconnectSettles.clear()
   clearAllProviderWaits()
+  closeAllResponsePopups()
   sessionScopeByRuntimeId.clear()
   sessionOwnerByRuntimeId.clear()
   forgetPendingRuntimeTabs()
@@ -2547,6 +2553,10 @@ export function closeSessionTile(storedSessionId: string) {
   const runtimeId = tile?.runtimeId
   const state = runtimeId ? $sessionStates.get()[runtimeId] : undefined
 
+  if (runtimeId && !consumePreservedResponsePopup(runtimeId)) {
+    closeResponsePopupForSession(runtimeId)
+  }
+
   if (runtimeId && state && evictable(runtimeId, state)) {
     dropSessionState(runtimeId)
   }
@@ -2581,6 +2591,7 @@ export function discardSessionTile(storedSessionId: string) {
   const runtimeId = $sessionTiles.get().find(t => t.storedSessionId === storedSessionId)?.runtimeId
 
   if (runtimeId) {
+    closeResponsePopupForSession(runtimeId)
     dropSessionState(runtimeId)
   }
 

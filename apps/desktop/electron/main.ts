@@ -15586,8 +15586,21 @@ const nativeNotifications = registerNativeNotifications({
 ipcMain.handle('hermes:response-popup:show', (_event: IpcMainInvokeEvent, payload: ResponsePopupPayload): boolean =>
   responsePopupManager.showOrUpdate(payload)
 )
-ipcMain.handle('hermes:response-popup:close', (_event: IpcMainInvokeEvent, turnKey?: unknown): boolean => {
-  responsePopupManager.close(typeof turnKey === 'string' && turnKey ? turnKey : undefined)
+ipcMain.handle('hermes:response-popup:close', (_event: IpcMainInvokeEvent, target?: unknown): boolean => {
+  if (
+    target &&
+    typeof target === 'object' &&
+    'sessionId' in target &&
+    typeof (target as { sessionId?: unknown }).sessionId === 'string'
+  ) {
+    const sessionId = (target as { sessionId: string }).sessionId.trim()
+    if (sessionId) {
+      responsePopupManager.closeSession(sessionId)
+    }
+    return true
+  }
+
+  responsePopupManager.close(typeof target === 'string' && target ? target : undefined)
   return true
 })
 

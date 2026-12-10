@@ -222,4 +222,25 @@ describe('closeWorkspaceTab', () => {
     // The logs/terminal tab closed — main keeps its loaded chat.
     expect(requestFreshSession).not.toHaveBeenCalled()
   })
+
+  it('closes the outgoing main popup and preserves a promoted stacked session popup', async () => {
+    const closeResponsePopupForSession = vi.fn().mockResolvedValue(true)
+    const prevDesktop = window.hermesDesktop
+    window.hermesDesktop = { ...prevDesktop, closeResponsePopupForSession } as typeof window.hermesDesktop
+
+    try {
+      loadedMainOnly()
+      sessionTilesAtom.set([{ runtimeId: 'runtime-b', storedSessionId: 'stored-b' }])
+      nextSessionTileForWorkspace.mockReturnValue('stored-b')
+
+      expect(closeWorkspaceTab(vi.fn())).toBe(true)
+      expect(closeResponsePopupForSession).toHaveBeenCalledWith('runtime-a')
+      expect(closeResponsePopupForSession).not.toHaveBeenCalledWith('runtime-b')
+
+      const popupLib = await import('@/lib/response-popup')
+      expect(popupLib.consumePreservedResponsePopup('runtime-b')).toBe(true)
+    } finally {
+      window.hermesDesktop = prevDesktop
+    }
+  })
 })

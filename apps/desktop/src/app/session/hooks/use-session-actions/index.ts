@@ -32,6 +32,7 @@ import {
 import { markReasoningEffortPending } from '@/lib/chat-runtime'
 import { isMissingRpcMethod } from '@/lib/gateway-rpc'
 import { recoverInFlightTurnJournal } from '@/lib/inflight-turn-journal'
+import { closeResponsePopupForSession } from '@/lib/response-popup'
 import { latestSessionTodoSnapshot } from '@/lib/todos'
 import { setSessionYolo } from '@/lib/yolo-session'
 import { $clarifyRequests, clearClarifyRequest } from '@/store/clarify'
@@ -3082,6 +3083,11 @@ export function useSessionActions({
 
         await deleteSession(storedSessionId, removedOwner)
 
+        closeResponsePopupForSession(closingRuntimeId)
+        if (mappedRuntimeId && mappedRuntimeId !== closingRuntimeId) {
+          closeResponsePopupForSession(mappedRuntimeId)
+        }
+
         deletionOwner.cleanup({
           storedSessionId,
           removedIds,
@@ -3158,6 +3164,7 @@ export function useSessionActions({
       }
 
       const wasSelected = selectedStoredSessionIdRef.current === storedSessionId
+      const closingRuntimeId = wasSelected ? activeSessionIdRef.current : null
       const previousPinned = $pinnedSessionIds.get()
       // Pins are keyed on the durable lineage-root id; the stored id may be the
       // live tip after compression. Drop both so the pin can't linger.
@@ -3182,6 +3189,10 @@ export function useSessionActions({
         // An archived session is hidden from the sidebar; its tile must go too.
         const tiledRuntimeId = runtimeIdByStoredSessionIdRef.current.get(storedSessionId)
         closeSessionTile(storedSessionId)
+        closeResponsePopupForSession(closingRuntimeId)
+        if (tiledRuntimeId && tiledRuntimeId !== closingRuntimeId) {
+          closeResponsePopupForSession(tiledRuntimeId)
+        }
 
         if (tiledRuntimeId) {
           runtimeIdByStoredSessionIdRef.current.delete(storedSessionId)

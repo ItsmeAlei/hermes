@@ -223,10 +223,12 @@ describe('responsePopupHtml', () => {
     const updater = fakeWin.__hermesResponseUpdate as (p: Record<string, unknown>) => void
     expect(typeof updater).toBe('function')
     updater({
+      sessionTitle: 'OSINT Audit',
       question: '<img src=x>',
       text: '**Hi** <script>bad()</script>\n\n```js\nconst x = 1\n```\n- item',
       status: 'done'
     })
+    expect(dom.window.document.getElementById('title')!.textContent).toBe('Hermes · OSINT Audit')
     const bodyHtml = dom.window.document.getElementById('body')!.innerHTML
     expect(bodyHtml).toContain('<strong>Hi</strong>')
     expect(bodyHtml).toContain('&lt;script&gt;bad()&lt;/script&gt;')
@@ -289,7 +291,7 @@ describe('createResponsePopupManager', () => {
     expect(popup.isDestroyed()).toBe(true)
   })
 
-  it('keeps a single popup and loads new answers inside it, even after it was dragged', () => {
+  it('spawns one independent popup per session, reuses each session popup across turns, and closes only on session close', () => {
     const mainWin = {
       isDestroyed: () => false,
       isMinimized: () => false,
@@ -301,25 +303,64 @@ describe('createResponsePopupManager', () => {
       focusWindow: vi.fn()
     })
 
-    manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'First answer', status: 'streaming' })
+    manager.showOrUpdate({
+      turnKey: 's1:t1',
+      sessionId: 's1',
+      sessionTitle: 'Session One',
+      text: 'First answer',
+      status: 'streaming'
+    })
     expect(createdWindows).toHaveLength(1)
-    const popup = createdWindows[0]
+    const popup1 = createdWindows[0]
 
-    popup.bounds = { x: 1450, y: 400, width: 400, height: 300 }
-    popup.emit('move')
+    popup1.bounds = { x: 1450, y: 400, width: 400, height: 300 }
+    popup1.emit('move')
 
-    manager.showOrUpdate({ turnKey: 's2:t1', sessionId: 's2', text: 'Second answer', status: 'streaming' })
-    expect(createdWindows).toHaveLength(1)
-    expect(popup.bounds).toEqual({ x: 1450, y: 400, width: 400, height: 300 })
-    expect(popup.webContents.executedScripts.at(-2)).toContain('Second answer')
+    // Different session spawns its own independent cascaded popup without touching s1.
+    manager.showOrUpdate({
+      turnKey: 's2:t1',
+      sessionId: 's2',
+      sessionTitle: 'Session Two',
+      text: 'Second session answer',
+      status: 'streaming'
+    })
+    expect(createdWindows).toHaveLength(2)
+    const popup2 = createdWindows[1]
+    expect(popup1.isDestroyed()).toBe(false)
+    expect(popup1.bounds).toEqual({ x: 1450, y: 400, width: 400, height: 300 })
+    expect(popup1.webContents.executedScripts.at(-2)).toContain('First answer')
+    expect(popup2.webContents.executedScripts.at(-2)).toContain('Second session answer')
 
-    // A late update from the replaced turn must not take the popup back.
+    // A new turn in session s1 reuses s1's popup at its dragged position and retires s1:t1.
+    manager.showOrUpdate({
+      turnKey: 's1:t2',
+      sessionId: 's1',
+      sessionTitle: 'Session One',
+      text: 'First session turn 2',
+      status: 'done'
+    })
+    expect(createdWindows).toHaveLength(2)
+    expect(popup1.bounds).toEqual({ x: 1450, y: 400, width: 400, height: 300 })
+    expect(popup1.webContents.executedScripts.at(-2)).toContain('First session turn 2')
+
+    // A late delta for retired turn s1:t1 is ignored cleanly.
     expect(manager.showOrUpdate({ turnKey: 's1:t1', sessionId: 's1', text: 'First late', status: 'done' })).toBe(false)
-    expect(popup.webContents.executedScripts.at(-2)).toContain('Second answer')
+    expect(popup1.webContents.executedScripts.at(-2)).toContain('First session turn 2')
 
-    manager.showOrUpdate({ turnKey: 's1:t3', sessionId: 's1', text: 'Third answer', status: 'done' })
-    expect(createdWindows).toHaveLength(1)
-    expect(popup.webContents.executedScripts.at(-2)).toContain('Third answer')
+    // Closing session s1 closes only s1's popup; s2 remains open and unaffected.
+    manager.closeSession('s1')
+    expect(popup1.isDestroyed()).toBe(true)
+    expect(popup2.isDestroyed()).toBe(false)
+
+    // Late stream deltas for closed s1 turn s1:t2 cannot re-open the popup.
+    expect(manager.showOrUpdate({ turnKey: 's1:t2', sessionId: 's1', text: 'Late after close', status: 'done' })).toBe(
+      false
+    )
+    expect(createdWindows).toHaveLength(2)
+
+    // Global close() (e.g. DND) closes remaining open session popups.
+    manager.close()
+    expect(popup2.isDestroyed()).toBe(true)
 
     manager.dispose()
   })

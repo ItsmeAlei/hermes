@@ -5,7 +5,10 @@ import { resetDoNotDisturbForTest, setDoNotDisturb } from '@/store/do-not-distur
 import {
   appendResponsePopupDelta,
   beginResponsePopupTurn,
+  closeResponsePopupForSession,
   completeResponsePopupTurn,
+  consumePreservedResponsePopup,
+  preserveResponsePopupForSession,
   resetResponsePopupState,
   sealResponsePopupInterim,
   setResponsePopupEnabled
@@ -13,6 +16,7 @@ import {
 
 describe('response-popup renderer coordinator', () => {
   const showResponsePopup = vi.fn(() => Promise.resolve(true))
+  const closeResponsePopupForSessionBridge = vi.fn(() => Promise.resolve(true))
   const storage = new Map<string, string>()
 
   beforeEach(() => {
@@ -25,12 +29,14 @@ describe('response-popup renderer coordinator', () => {
       setItem: (key: string, value: string) => void storage.set(key, String(value))
     })
     showResponsePopup.mockClear()
+    closeResponsePopupForSessionBridge.mockClear()
     const targetWindow = typeof window === 'undefined' ? ({} as Record<string, unknown>) : (window as unknown as Record<string, unknown>)
     if (typeof window === 'undefined') {
       vi.stubGlobal('window', targetWindow)
     }
     targetWindow.hermesDesktop = {
       ...((targetWindow.hermesDesktop as Record<string, unknown> | undefined) ?? {}),
+      closeResponsePopupForSession: closeResponsePopupForSessionBridge,
       showResponsePopup
     }
   })
@@ -108,15 +114,49 @@ describe('response-popup renderer coordinator', () => {
   })
 
   it('surfaces error text with error status when a turn fails', () => {
-    beginResponsePopupTurn('s3', { question: 'Run check', turnId: 't3' })
+    beginResponsePopupTurn('s3', { question: 'Run check', sessionTitle: 'Audit thread', turnId: 't3' })
     completeResponsePopupTurn('s3', { status: 'error', error: 'Rate limit reached' })
     expect(showResponsePopup).toHaveBeenCalledTimes(1)
     expect(showResponsePopup).toHaveBeenLastCalledWith({
       question: 'Run check',
       sessionId: 's3',
+      sessionTitle: 'Audit thread',
       status: 'error',
       text: 'Rate limit reached',
       turnKey: 's3:t3:1'
     })
+  })
+
+  it('tracks concurrent sessions independently and closes only the closed session popup', () => {
+    beginResponsePopupTurn('s1', { question: 'Q1', sessionTitle: 'Session 1', turnId: 't1' })
+    beginResponsePopupTurn('s2', { question: 'Q2', sessionTitle: 'Session 2', turnId: 't2' })
+
+    appendResponsePopupDelta('s1', 'Part 1 ')
+    appendResponsePopupDelta('s2', 'Part 2 ')
+    // Queue another delta timer on s1 that should be cancelled on close.
+    appendResponsePopupDelta('s1', 'trailing')
+    appendResponsePopupDelta('s2', 'trailing2')
+
+    closeResponsePopupForSession('s1')
+    expect(closeResponsePopupForSessionBridge).toHaveBeenCalledWith('s1')
+
+    showResponsePopup.mockClear()
+    vi.advanceTimersByTime(65)
+
+    expect(showResponsePopup).toHaveBeenCalledTimes(1)
+    expect(showResponsePopup).toHaveBeenLastCalledWith({
+      question: 'Q2',
+      sessionId: 's2',
+      sessionTitle: 'Session 2',
+      status: 'streaming',
+      text: 'Part 2 trailing2',
+      turnKey: 's2:t2:2'
+    })
+  })
+
+  it('consumes one-shot promotion preservation cleanly', () => {
+    preserveResponsePopupForSession('rt-promo')
+    expect(consumePreservedResponsePopup('rt-promo')).toBe(true)
+    expect(consumePreservedResponsePopup('rt-promo')).toBe(false)
   })
 })

@@ -3,21 +3,23 @@ import { BrowserWindow, clipboard, screen } from 'electron'
 import type { WorkArea } from './notification-popup'
 
 /**
- * Floating response popup window for active Hermes Desktop replies.
+ * Floating response popup windows for active Hermes Desktop replies.
  *
  * Spawns at the top-right of the Hermes window, stays focus-free (`showInactive`),
  * and can be dragged freely outside Hermes (or onto another display) by its header.
  * Dragging is driven from the main process (cursor tracking) rather than
  * `-webkit-app-region: drag`, which Windows ignored on this frameless, always-on-top,
  * shown-inactive popup.
- * Only ONE popup window ever exists: a new answer loads inside the open popup
- * (wherever the user dragged it) instead of spawning another window. The turn it
- * replaced is retired so its late stream updates can't take the popup back.
+ *
+ * Popups are associated per session (`sessionId`): each session owns at most one
+ * draggable popup window that reuses its position/pin state across turns in that
+ * session and stays open until that session is closed or dismissed by the user.
  */
 
 export interface ResponsePopupPayload {
   turnKey: string
   sessionId: string
+  sessionTitle?: string
   question?: string
   text: string
   status: 'streaming' | 'done' | 'error'
@@ -29,7 +31,7 @@ export const RESPONSE_POPUP_MIN_WIDTH = 280
 export const RESPONSE_POPUP_MIN_HEIGHT = 160
 export const RESPONSE_POPUP_MARGIN = 16
 export const RESPONSE_POPUP_TOP_OFFSET = 48
-export const RESPONSE_POPUP_MAX_OPEN = 1
+export const RESPONSE_POPUP_MAX_OPEN = 12
 export const RESPONSE_POPUP_DRAG_THRESHOLD_PX = 12
 
 const CLOSE_URL = 'hermes-response-popup:close'
@@ -84,8 +86,8 @@ html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Seg
 .shell.streaming .dot{animation:pulse 1.3s ease-in-out infinite}
 .shell.error .dot{background:#e5534b;box-shadow:0 0 8px rgba(229,83,75,.7);animation:none}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
-.title{font-size:12.5px;font-weight:600;color:#f8fafc;letter-spacing:-.01em}
-.status{font-size:10.5px;font-weight:500;color:#7fd4b0;background:rgba(85,165,131,.14);border:1px solid rgba(85,165,131,.28);padding:1px 7px;border-radius:999px}
+.title{font-size:12.5px;font-weight:600;color:#f8fafc;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{font-size:10.5px;font-weight:500;color:#7fd4b0;background:rgba(85,165,131,.14);border:1px solid rgba(85,165,131,.28);padding:1px 7px;border-radius:999px;flex:none}
 .shell.error .status{color:#ff948e;background:rgba(229,83,75,.14);border-color:rgba(229,83,75,.3)}
 .actions{-webkit-app-region:no-drag;display:flex;align-items:center;gap:4px;flex:none}
 .btn{appearance:none;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#b0becd;font:inherit;font-size:11px;font-weight:500;padding:3px 8px;border-radius:6px;cursor:pointer;line-height:1.25;transition:background .12s ease,color .12s ease,border-color .12s ease}
@@ -116,7 +118,7 @@ html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Seg
     <div class="brand">
       <span class="grip" aria-hidden="true"></span>
       <span class="dot"></span>
-      <span class="title">Hermes</span>
+      <span class="title" id="title">Hermes</span>
       <span class="status" id="status">Replying</span>
     </div>
     <div class="actions">
@@ -131,6 +133,7 @@ html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Seg
 </div>
 <script>
 const shell = document.getElementById('shell')
+const titleEl = document.getElementById('title')
 const statusEl = document.getElementById('status')
 const questionEl = document.getElementById('question')
 const bodyEl = document.getElementById('body')
@@ -230,6 +233,12 @@ window.__hermesResponseUpdate = payload => {
   if (!payload || typeof payload !== 'object') return
   const status = payload.status === 'error' ? 'error' : payload.status === 'done' ? 'done' : 'streaming'
   shell.className = 'shell ' + status + (dragging ? ' dragging' : '')
+  if (titleEl) {
+    const sessionTitle = String(payload.sessionTitle || '').trim()
+    const fullTitle = sessionTitle ? 'Hermes · ' + sessionTitle : 'Hermes'
+    titleEl.textContent = fullTitle
+    titleEl.title = fullTitle
+  }
   statusEl.textContent = status === 'error' ? 'Error' : status === 'done' ? 'Ready' : 'Replying'
   const q = String(payload.question || '').trim()
   if (q) {
@@ -259,6 +268,7 @@ closeBtn.addEventListener('click', () => { location.href = '${CLOSE_URL}' })
 
 interface OpenPopupEntry {
   turnKey: string
+  sessionId: string
   win: BrowserWindow
   spawnBounds: WorkArea
   dragged: boolean
@@ -271,6 +281,7 @@ interface OpenPopupEntry {
 export interface ResponsePopupManager {
   showOrUpdate: (payload: ResponsePopupPayload) => boolean
   close: (turnKey?: string) => void
+  closeSession: (sessionId: string) => void
   dispose: () => void
 }
 
@@ -334,9 +345,11 @@ export function createResponsePopupManager({
     if (!rawPayload || typeof rawPayload.turnKey !== 'string' || !rawPayload.turnKey) {
       return false
     }
+    const sessionTitle = typeof rawPayload.sessionTitle === 'string' ? rawPayload.sessionTitle.trim() : ''
     const payload: ResponsePopupPayload = {
       turnKey: rawPayload.turnKey,
-      sessionId: String(rawPayload.sessionId ?? ''),
+      sessionId: String(rawPayload.sessionId ?? '').trim(),
+      ...(sessionTitle ? { sessionTitle } : {}),
       ...(typeof rawPayload.question === 'string' && rawPayload.question.trim()
         ? { question: rawPayload.question.trim() }
         : {}),
@@ -356,22 +369,25 @@ export function createResponsePopupManager({
       return true
     }
 
-    // 2. Single-popup mode: load the new answer inside the open popup, wherever it sits.
-    //    Retire the replaced turn so its remaining stream updates don't flip the popup back.
-    const reusable = open.find(entry => !entry.win.isDestroyed())
-    if (reusable) {
-      rememberDismissed(reusable.turnKey)
-      reusable.turnKey = payload.turnKey
-      reusable.latestPayload = payload
-      pushToWindow(reusable)
+    // 2. Per-session reuse: load a new answer for this session inside the session's
+    //    existing popup window (keeping its dragged position and pin state).
+    const sameSession = payload.sessionId
+      ? open.find(entry => entry.sessionId === payload.sessionId && !entry.win.isDestroyed())
+      : undefined
+    if (sameSession) {
+      rememberDismissed(sameSession.turnKey)
+      sameSession.turnKey = payload.turnKey
+      sameSession.latestPayload = payload
+      pushToWindow(sameSession)
       return true
     }
 
-    // 3. No popup open: spawn one in the top-right of Hermes.
+    // 3. New session without an open popup: spawn a cascaded draggable window.
     while (open.length >= RESPONSE_POPUP_MAX_OPEN) {
-      const oldest = open.shift()
-      if (oldest && !oldest.win.isDestroyed()) {
-        oldest.win.destroy()
+      const victimIndex = open.findIndex(entry => entry.latestPayload.status !== 'streaming')
+      const [evicted] = open.splice(victimIndex >= 0 ? victimIndex : 0, 1)
+      if (evicted && !evicted.win.isDestroyed()) {
+        evicted.win.destroy()
       }
     }
 
@@ -410,6 +426,7 @@ export function createResponsePopupManager({
 
     const entry: OpenPopupEntry = {
       turnKey: payload.turnKey,
+      sessionId: payload.sessionId,
       win,
       spawnBounds,
       dragged: false,
@@ -547,9 +564,28 @@ export function createResponsePopupManager({
     }
   }
 
+  const closeSession = (sessionId: string) => {
+    const normalized = sessionId.trim()
+    if (!normalized) {
+      return
+    }
+    for (let i = open.length - 1; i >= 0; i -= 1) {
+      const entry = open[i]
+      if (entry.sessionId === normalized) {
+        rememberDismissed(entry.turnKey)
+        if (!entry.win.isDestroyed()) {
+          entry.win.close()
+        } else {
+          open.splice(i, 1)
+        }
+      }
+    }
+  }
+
   return {
     showOrUpdate,
     close,
+    closeSession,
     dispose: () => {
       for (const entry of open.splice(0)) {
         if (!entry.win.isDestroyed()) {

@@ -233,4 +233,26 @@ describe('closeSessionTile eviction', () => {
 
     expect($attentionSessionIds.get()).not.toContain('stored-1')
   })
+
+  it('closes the floating response popup when a session tile closes unless preserved for promotion', async () => {
+    const closeResponsePopupForSession = vi.fn().mockResolvedValue(true)
+    vi.stubGlobal('window', { hermesDesktop: { closeResponsePopupForSession } })
+
+    try {
+      const { preserveResponsePopupForSession } = await import('@/lib/response-popup')
+
+      $sessionTiles.set([{ runtimeId: 'rt-close', storedSessionId: 'stored-close' }])
+      closeSessionTile('stored-close')
+      expect(closeResponsePopupForSession).toHaveBeenCalledTimes(1)
+      expect(closeResponsePopupForSession).toHaveBeenCalledWith('rt-close')
+
+      closeResponsePopupForSession.mockClear()
+      $sessionTiles.set([{ runtimeId: 'rt-promo', storedSessionId: 'stored-promo' }])
+      preserveResponsePopupForSession('rt-promo')
+      closeSessionTile('stored-promo')
+      expect(closeResponsePopupForSession).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

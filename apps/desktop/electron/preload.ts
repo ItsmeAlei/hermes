@@ -378,6 +378,7 @@ contextBridge.exposeInMainWorld('hermesDesktop', {
   notifySupported: () => ipcRenderer.invoke('hermes:notify:supported'),
   showResponsePopup: payload => ipcRenderer.invoke('hermes:response-popup:show', payload),
   closeResponsePopup: turnKey => ipcRenderer.invoke('hermes:response-popup:close', turnKey),
+  closeResponsePopupForSession: sessionId => ipcRenderer.invoke('hermes:response-popup:close', { sessionId }),
   claimStartupLatency: () => ipcRenderer.invoke('hermes:startup-latency:claim'),
   requestMicrophoneAccess: () => ipcRenderer.invoke('hermes:requestMicrophoneAccess'),
   readWindowBelow: () => ipcRenderer.invoke('hermes:window:readBelow'),

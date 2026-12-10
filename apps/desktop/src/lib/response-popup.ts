@@ -1,7 +1,7 @@
 /**
- * Coordinates Hermes Desktop's draggable floating response popup window so
- * initial answers appear in the top-right corner as soon as streaming starts
- * and stay smoothly synced until the turn finishes.
+ * Coordinates Hermes Desktop's per-session draggable floating response popup
+ * windows so answers appear in the top-right corner as streaming starts and stay
+ * open for each session until that session is closed or dismissed.
  */
 
 import { isDoNotDisturbEnabled } from '@/store/do-not-disturb'
@@ -12,6 +12,7 @@ const STREAM_FLUSH_MS = 60
 interface ActivePopupTurn {
   turnKey: string
   sessionId: string
+  sessionTitle?: string
   question?: string
   text: string
   shown: boolean
@@ -19,6 +20,7 @@ interface ActivePopupTurn {
 }
 
 const activeTurns = new Map<string, ActivePopupTurn>()
+const preservedPopupSessions = new Set<string>()
 let turnSequence = 0
 
 export function isResponsePopupEnabled(): boolean {
@@ -75,6 +77,7 @@ function flushTurn(turn: ActivePopupTurn, status: 'done' | 'error' | 'streaming'
   void showPopup({
     turnKey: turn.turnKey,
     sessionId: turn.sessionId,
+    ...(turn.sessionTitle ? { sessionTitle: turn.sessionTitle } : {}),
     ...(turn.question ? { question: turn.question } : {}),
     text: turn.text,
     status
@@ -83,7 +86,7 @@ function flushTurn(turn: ActivePopupTurn, status: 'done' | 'error' | 'streaming'
 
 export function beginResponsePopupTurn(
   sessionId: string,
-  options?: { question?: string; turnId?: string }
+  options?: { question?: string; sessionTitle?: string; turnId?: string }
 ): void {
   if (!sessionId || !isResponsePopupEnabled() || !getBridge()) {
     return
@@ -98,10 +101,12 @@ export function beginResponsePopupTurn(
   turnSequence += 1
   const suffix = options?.turnId ? `${options.turnId}:${turnSequence}` : String(turnSequence)
   const question = options?.question?.trim()
+  const sessionTitle = options?.sessionTitle?.trim()
 
   activeTurns.set(sessionId, {
     turnKey: `${sessionId}:${suffix}`,
     sessionId,
+    ...(sessionTitle ? { sessionTitle: sessionTitle.slice(0, 80) } : {}),
     ...(question ? { question: question.slice(0, 240) } : {}),
     text: '',
     shown: false,
@@ -193,11 +198,70 @@ export function completeResponsePopupTurn(
   flushTurn(turn, status)
 }
 
+/** Keep a session's popup alive across a tile→main workspace promotion. */
+export function preserveResponsePopupForSession(sessionId: null | string | undefined): void {
+  const id = sessionId?.trim()
+
+  if (id) {
+    preservedPopupSessions.add(id)
+  }
+}
+
+/** Consume a one-shot preservation flag during tile closing; returns true if preserved. */
+export function consumePreservedResponsePopup(sessionId: null | string | undefined): boolean {
+  const id = sessionId?.trim()
+
+  if (!id || !preservedPopupSessions.has(id)) {
+    return false
+  }
+
+  preservedPopupSessions.delete(id)
+
+  return true
+}
+
+/** Close the response popup associated with a session when that session closes. */
+export function closeResponsePopupForSession(sessionId: null | string | undefined): void {
+  const id = sessionId?.trim()
+
+  if (!id) {
+    return
+  }
+
+  preservedPopupSessions.delete(id)
+
+  const turn = activeTurns.get(id)
+
+  if (turn) {
+    clearTurnTimer(turn)
+    activeTurns.delete(id)
+  }
+
+  if (typeof window !== 'undefined') {
+    void window.hermesDesktop?.closeResponsePopupForSession?.(id)?.catch(() => {})
+  }
+}
+
+/** Close every open response popup window (e.g. on gateway reset or Do Not Disturb). */
+export function closeAllResponsePopups(): void {
+  for (const turn of activeTurns.values()) {
+    clearTurnTimer(turn)
+  }
+
+  activeTurns.clear()
+  preservedPopupSessions.clear()
+
+  if (typeof window !== 'undefined') {
+    void window.hermesDesktop?.closeResponsePopup?.()?.catch(() => {})
+  }
+}
+
 export function resetResponsePopupState(): void {
   for (const turn of activeTurns.values()) {
     clearTurnTimer(turn)
   }
 
   activeTurns.clear()
+  preservedPopupSessions.clear()
   turnSequence = 0
 }
