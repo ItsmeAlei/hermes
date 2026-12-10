@@ -927,23 +927,25 @@ export function TreeGroup({
         <CollapsedZoneRail activeId={activeId} menu={zoneMenu} railSide={railSide}>
           {shown.map(paneId => {
             const closeable = closeableTab(paneId)
+            const inert = paneChrome(paneFor(paneId)).tabInert === true
 
             return (
               <PaneTab
-                {...tabKeyboardProps(paneId)}
+                {...(inert ? {} : tabKeyboardProps(paneId))}
                 // Match the horizontal minimized strip: no tab is "active"
                 // while collapsed (there's no content surface to merge into).
                 aria-label={tabText(paneId)}
                 aria-selected={paneId === activeId}
+                className={inert ? 'pointer-events-none' : undefined}
                 data-tree-tab={paneId}
                 key={paneId}
-                onActivate={() => activateTab(paneId)}
-                onClick={event => {
+                onActivate={inert ? undefined : () => activateTab(paneId)}
+                onClick={inert ? undefined : event => {
                   event.stopPropagation()
                   activateTab(paneId)
                 }}
                 onClose={closeable ? () => closeTab(paneId) : undefined}
-                role="tab"
+                role={inert ? undefined : 'tab'}
                 side={railSide}
                 vertical
               >
@@ -981,7 +983,9 @@ export function TreeGroup({
               node={node}
               portal={portal}
               tabActions={paneId => paneChrome(paneFor(paneId)).tabActions?.()}
-              tabs={shown.map(id => ({ id, label: tabLabel(id), title: tabText(id) }))}
+              tabs={shown
+                .filter(id => paneChrome(paneFor(id)).tabInert !== true)
+                .map(id => ({ id, label: tabLabel(id), title: tabText(id) }))}
             />
           ) : headerVisible && stripShown ? (
             <ZoneMenu {...zoneMenu}>
@@ -1027,23 +1031,28 @@ export function TreeGroup({
                 {orderedShown.map((paneId, index) => {
                   const isActive = paneId === activeId && !node.minimized
                   const chrome = paneChrome(paneFor(paneId))
+                  // A status tab (COEL): visible standing chrome that no
+                  // gesture treats as a pane switch — no activation, no drag,
+                  // no selection, no tab role, skipped by arrow-key roving.
+                  const inert = chrome.tabInert === true
                   const isPinnedFirst = paneId === pinFirstPaneId
                   const closeable = tabCloseableFlag(isPinnedFirst, closeableTab(paneId))
                   const title = tabText(paneId)
-                  const isSelected = tabSelection?.groupId === node.id && tabSelection.ids.has(paneId)
+                  const isSelected = !inert && tabSelection?.groupId === node.id && tabSelection.ids.has(paneId)
 
                   const tab = (
                     <PaneTab
-                      {...tabKeyboardProps(paneId)}
+                      {...(inert ? {} : tabKeyboardProps(paneId))}
                       active={isActive}
                       aria-label={title}
                       aria-selected={paneId === activeId}
+                      className={inert ? 'pointer-events-none' : undefined}
                       data-pinned-tab={tabPinnedFlag(isPinnedFirst)}
                       data-tree-tab={paneId}
                       key={paneId}
-                      onActivate={() => activateTab(paneId)}
+                      onActivate={inert ? undefined : () => activateTab(paneId)}
                       onClose={closeable ? () => closeTab(paneId) : undefined}
-                      onPointerDown={e => {
+                      onPointerDown={inert ? undefined : e => {
                         // Chrome's tab-selection grammar, ahead of activate/drag:
                         // off-Mac) toggles. Neither activates nor starts a drag —
                         // the press IS the selection edit. ⌘-click stays close

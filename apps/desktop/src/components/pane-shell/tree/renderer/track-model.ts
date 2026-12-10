@@ -131,6 +131,10 @@ interface PaneChrome extends PaneSizing {
   tabTrail?: () => React.ReactNode
   /** Optional callback fired when the user taps this tab while it is already active. */
   onActiveTabClick?: () => void
+  /** A status tab, not a pane switch (the COEL run indicator): never
+   *  activates on click, never joins a selection, carries no tab role —
+   *  the strip renders it as standing chrome with pointer events off. */
+  tabInert?: boolean
   /** Mint another tab of THIS pane's kind — the strip's "+" while this pane is
    *  active. A Browser tab makes another Browser tab; a pane that is one of a
    *  kind (a file peek) leaves it absent and the strip falls back to the chat

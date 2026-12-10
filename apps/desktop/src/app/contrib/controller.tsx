@@ -143,6 +143,7 @@ import { Butterbar } from '../shell/butterbar'
 import { TermsButterbar } from '../shell/terms-butterbar'
 
 import { bindBotsPaneToShell } from './bots-pane-shell'
+import { CoelStatusDot, CoelStatusTabTitle } from './coel-status-tab'
 import { DeveloperRail } from './developer-rail'
 import { BASIC_TREE, DEFAULT_TREE, registerLayoutPresets } from './layout-presets'
 import { bindLayoutSides } from './layout-sides'
@@ -254,6 +255,41 @@ const sessionsPane = {
   },
   render: () => <WiredPane part="sidebar" />
 }
+
+// The COEL status tab — an unclickable light in the sessions strip: green
+// while a coel cron run is in flight, red when idle. The pane body is never
+// shown (tabInert keeps every gesture from activating it); the tab IS the
+// surface. Registered one idle beat late so the Bots pane's center-stack
+// adoption lands first and the strip reads MENU | BOTS | COEL (a strip that
+// boots without Bots still gets the light, parked beside MENU).
+const coelStatusPane = {
+  id: 'coel-status',
+  area: 'panes',
+  title: 'COEL',
+  data: {
+    placement: 'left',
+    width: '200px',
+    collapsible: true,
+    hideOnly: true,
+    tabInert: true,
+    tabLead: () => <CoelStatusDot />,
+    tabTitle: () => <CoelStatusTabTitle />,
+    tabTitleText: () => 'COEL',
+    dock: {
+      pane: 'sessions',
+      pos: 'center',
+      enforce: true
+    }
+  },
+  render: () => <div className="h-full min-h-0 bg-(--ui-sidebar-surface-background)" />
+}
+
+const deferCoelStatus =
+  typeof requestIdleCallback === 'function' ? requestIdleCallback : (cb: () => void) => window.setTimeout(cb, 0)
+
+deferCoelStatus(() => {
+  registry.register(coelStatusPane)
+})
 
 registry.registerMany([
   sessionsPane,
