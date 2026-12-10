@@ -1,15 +1,26 @@
 import { useEffect } from 'react'
 import { useStore } from '@nanostores/react'
-import { atom } from 'nanostores'
+import { atom, computed } from 'nanostores'
+
+import type { SessionInfo } from '@/types/hermes'
 
 import { getCronJobs } from '@/api/cron'
+import { $cronSessions, $sessions } from '@/store/session'
 
 /**
  * COEL background-run indicator. The sidebar strip carries an unclickable
- * COEL tab (see controller.tsx) whose dot/label go green while any coel cron
- * job has a run in flight and red otherwise — a passive status light, not a
- * pane: activation is suppressed (`tabInert`) because there is nothing to
- * show, only a state to reflect.
+ * COEL tab (see controller.tsx) whose dot/label go green while coel is
+ * working and red when idle — a passive status light, not a pane: activation
+ * is suppressed (`tabInert`) because there is nothing to show, only a state
+ * to reflect.
+ *
+ * Two sources, ORed:
+ *  - the cron ledger (polled): any `*coel*` job with a claimed/running
+ *    execution — authoritative for scheduled runs;
+ *  - live session rows (already in memory via the sidebar's slices): any
+ *    coel-named session inside the backend's activity window — covers coel
+ *    driven as a plain session or subagent parent, which the ledger never
+ *    records.
  */
 
 const COEL_POLL_MS = 10_000
@@ -17,7 +28,7 @@ const COEL_POLL_MS = 10_000
 // claimed = an owner took the attempt, running = it is executing now).
 const LIVE_STATUSES = new Set(['claimed', 'running'])
 
-export const $coelRunning = atom(false)
+export const $cronLedgerRunning = atom(false)
 
 const isCoelJob = (name: null | string | undefined) => Boolean(name && name.toLowerCase().includes('coel'))
 
@@ -25,7 +36,7 @@ async function pollCoelOnce() {
   try {
     const jobs = await getCronJobs()
 
-    $coelRunning.set(
+    $cronLedgerRunning.set(
       jobs.some(
         job =>
           isCoelJob(job.name) &&
@@ -39,6 +50,16 @@ async function pollCoelOnce() {
 }
 
 let pollStarted = false
+
+const namesCoel = (row: SessionInfo) => /coel/i.test(row.title ?? '')
+
+/** Any listed coel session the backend still counts as active (its rolling
+ *  activity window — a run inside a long tool call stays lit). */
+const $sessionCoelRunning = computed([$sessions, $cronSessions], (rows, cronRows) =>
+  [...rows, ...cronRows].some(row => namesCoel(row) && row.is_active)
+)
+
+export const $coelRunning = computed([$cronLedgerRunning, $sessionCoelRunning], (ledger, sessions) => ledger || sessions)
 
 /** Start the shared poll loop once; every subscriber just rides it. */
 export function ensureCoelPolling() {
