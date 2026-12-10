@@ -352,6 +352,16 @@ declare global {
       /** Whether main can show an OS notification at all (`hermes:notify` answers false when not). Missing
        *  on an older preload and in a browser. */
       notifySupported?: () => Promise<boolean>
+      /** Show or update the draggable top-right response popup window for an active reply. */
+      showResponsePopup?: (payload: {
+        question?: string
+        sessionId: string
+        status: 'done' | 'error' | 'streaming'
+        text: string
+        turnKey: string
+      }) => Promise<boolean>
+      /** Close the floating response popup window (all popups when turnKey is omitted). */
+      closeResponsePopup?: (turnKey?: string) => Promise<boolean>
       /** Launch -> ready ms for the first caller per app launch, null afterwards. Absent on older shells. */
       claimStartupLatency?: () => Promise<null | number>
       requestMicrophoneAccess: () => Promise<boolean>

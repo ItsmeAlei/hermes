@@ -559,6 +559,7 @@ import { missingRendererAssets, presentRendererIndexes } from './renderer-bundle
 import { applyLaunchSwitches, readDesktopLaunchConfig } from './renderer-heap-flags'
 import { loadRendererLoadErrorPage } from './renderer-load-error-page'
 import { attachRendererConsoleCapture, formatRendererBoundaryReport } from './renderer-log'
+import { createResponsePopupManager, type ResponsePopupPayload } from './response-popup'
 import { fetchRosterSourceData } from './roster-source-fetch'
 import { rosterSourceStatus } from './roster-source-status'
 import { registerSaveDialogIpc } from './save-text-file'
@@ -15461,10 +15462,21 @@ ipcMain.handle('hermes:ambient:claim', (_event: IpcMainInvokeEvent, key: unknown
 )
 
 const popupNotifier = createPopupNotifier({ getIconPath: getAppIconPath })
+const responsePopupManager = createResponsePopupManager({
+  getMainWindow: (): BrowserWindow | null => mainWindow,
+  focusWindow
+})
 const nativeNotifications = registerNativeNotifications({
   getMainWindow: (): BrowserWindow | null => mainWindow,
   focusWindow,
   showPopup: popupNotifier.show
+})
+ipcMain.handle('hermes:response-popup:show', (_event: IpcMainInvokeEvent, payload: ResponsePopupPayload): boolean =>
+  responsePopupManager.showOrUpdate(payload)
+)
+ipcMain.handle('hermes:response-popup:close', (_event: IpcMainInvokeEvent, turnKey?: unknown): boolean => {
+  responsePopupManager.close(typeof turnKey === 'string' && turnKey ? turnKey : undefined)
+  return true
 })
 
 // Data-URL file load cap (composer attach + local previews). Main owns the
@@ -15883,6 +15895,7 @@ app.on('will-quit', () => {
   destroyKeepaliveAgents()
   nativeNotifications.dispose()
   popupNotifier.dispose()
+  responsePopupManager.dispose()
   quitFinalization.arm()
 })
 

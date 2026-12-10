@@ -8,6 +8,12 @@ import { coerceGatewayText, coerceThinkingText } from '@/lib/chat-runtime'
 import { playCompletionSound } from '@/lib/completion-sound'
 import { parseErrorSurface } from '@/lib/error-surface'
 import { triggerHaptic } from '@/lib/haptics'
+import {
+  appendResponsePopupDelta,
+  beginResponsePopupTurn,
+  completeResponsePopupTurn,
+  sealResponsePopupInterim
+} from '@/lib/response-popup'
 import { billingCtaLabel, clearBillingBlock, runBillingRecovery, setBillingBlock } from '@/store/billing-block'
 import { clearSettledClarifyRequest } from '@/store/clarify'
 import { setSessionCompacting } from '@/store/compaction'
@@ -146,6 +152,33 @@ function chatOf(ctx: GatewayEventContext, runtimeId: string): string {
   return ctx.deps.sessionStateByRuntimeIdRef.current.get(runtimeId)?.storedSessionId || runtimeId
 }
 
+function latestUserQuestion(messages: ReadonlyArray<{ parts?: ReadonlyArray<{ text?: unknown; type?: string }>; role?: string }> | undefined): string | undefined {
+  if (!messages?.length) {
+    return undefined
+  }
+
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i]
+
+    if (msg?.role !== 'user' || !Array.isArray(msg.parts)) {
+      continue
+    }
+
+    const text = msg.parts
+      .filter(part => part?.type === 'text' && typeof part.text === 'string')
+      .map(part => String(part.text).trim())
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+
+    if (text) {
+      return text.slice(0, 240)
+    }
+  }
+
+  return undefined
+}
+
 /** message.start: arm the session for a new turn, unless it re-sends the current one. */
 function handleMessageStart(ctx: GatewayEventContext): boolean {
   const { deps, payload, sessionId, isActiveEvent } = ctx
@@ -190,6 +223,10 @@ function handleMessageStart(ctx: GatewayEventContext): boolean {
 
   if (isActiveEvent) {
     triggerHaptic('streamStart')
+    beginResponsePopupTurn(sessionId, {
+      question: latestUserQuestion(sessionStateByRuntimeIdRef.current.get(sessionId)?.messages),
+      turnId: turnId || undefined
+    })
   }
 
   // Submit→accept latency: seedOptimistic armed the clock at Enter; this
@@ -280,7 +317,10 @@ export function handleMessageStreamEvent(ctx: GatewayEventContext): boolean {
 
   if (event.type === 'message.delta') {
     if (sessionId) {
-      appendAssistantDelta(sessionId, coerceGatewayText(payload?.text), occurredAt, segmentStamp(payload))
+      const text = coerceGatewayText(payload?.text)
+
+      appendAssistantDelta(sessionId, text, occurredAt, segmentStamp(payload))
+      appendResponsePopupDelta(sessionId, text)
     }
 
     return true
@@ -297,6 +337,7 @@ export function handleMessageStreamEvent(ctx: GatewayEventContext): boolean {
 
       if (text) {
         finalizeInterimAssistantMessage(sessionId, text, occurredAt, segmentStamp(payload))
+        sealResponsePopupInterim(sessionId, text)
       }
     }
 
@@ -459,6 +500,11 @@ export function handleMessageStreamEvent(ctx: GatewayEventContext): boolean {
       payload?.response_reused === true,
       typeof payload?.failure_reason === 'string' ? payload.failure_reason : undefined
     )
+    completeResponsePopupTurn(sessionId, {
+      error: coerceGatewayText(payload?.error),
+      status: payload?.status === 'error' ? 'error' : 'done',
+      text: finalText
+    })
 
     // The continuation a pause waited for has ended: sends held for it go now. Interrupted to be continued
     // by its interrupter (session.interrupt `resume`, the first pause or another one): paused, not stopped.
