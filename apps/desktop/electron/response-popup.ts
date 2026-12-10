@@ -64,49 +64,50 @@ export function responsePopupHtml(): string {
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#181b22;color:#e5e7eb;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
-.shell{display:flex;flex-direction:column;height:100%;border:1px solid rgba(255,255,255,.11);border-top:2px solid #55a583;background:#181b22}
+html,body{margin:0;height:100%;background:#131720;color:#e5e7eb;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+.shell{position:relative;display:flex;flex-direction:column;height:100%;border:1px solid rgba(255,255,255,.12);border-top:2px solid #55a583;background:linear-gradient(180deg,#151923 0%,#10141d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
 .shell.error{border-top-color:#e5534b}
-.header{-webkit-app-region:drag;display:flex;align-items:center;justify-content:space-between;gap:8px;height:36px;padding:0 10px 0 12px;background:#222631;border-bottom:1px solid rgba(255,255,255,.08);user-select:none;flex:none;cursor:grab}
+.header{-webkit-app-region:drag;display:flex;align-items:center;justify-content:space-between;gap:8px;height:40px;padding:0 10px 0 12px;background:linear-gradient(180deg,#1e2433 0%,#171c27 100%);border-bottom:1px solid rgba(255,255,255,.08);user-select:none;flex:none;cursor:grab}
 .brand{display:flex;align-items:center;gap:8px;min-width:0}
-.dot{width:8px;height:8px;border-radius:999px;background:#55a583;flex:none}
+.grip{width:10px;height:14px;opacity:.45;flex:none;background-image:radial-gradient(rgba(255,255,255,.8) 1px,transparent 1px);background-size:4px 4px}
+.dot{width:8px;height:8px;border-radius:999px;background:#55a583;box-shadow:0 0 8px rgba(85,165,131,.75);flex:none}
 .shell.streaming .dot{animation:pulse 1.3s ease-in-out infinite}
-.shell.error .dot{background:#e5534b;animation:none}
+.shell.error .dot{background:#e5534b;box-shadow:0 0 8px rgba(229,83,75,.7);animation:none}
 @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
-.title{font-size:12px;font-weight:600;color:#f3f4f6;letter-spacing:.01em}
-.status{font-size:11px;color:#8fa3b7}
-.drag-hint{font-size:10.5px;color:#667587;margin-left:2px;white-space:nowrap}
+.title{font-size:12.5px;font-weight:600;color:#f8fafc;letter-spacing:-.01em}
+.status{font-size:10.5px;font-weight:500;color:#7fd4b0;background:rgba(85,165,131,.14);border:1px solid rgba(85,165,131,.28);padding:1px 7px;border-radius:999px}
+.shell.error .status{color:#ff948e;background:rgba(229,83,75,.14);border-color:rgba(229,83,75,.3)}
 .actions{-webkit-app-region:no-drag;display:flex;align-items:center;gap:4px;flex:none}
-.btn{appearance:none;border:1px solid transparent;background:transparent;color:#9aa8b8;font:inherit;font-size:11px;font-weight:500;padding:3px 7px;border-radius:5px;cursor:pointer;line-height:1.2;transition:background .12s ease,color .12s ease,border-color .12s ease}
-.btn:hover{background:rgba(255,255,255,.09);color:#fff}
-.btn.active{background:rgba(85,165,131,.16);border-color:rgba(85,165,131,.42);color:#7fd4b0}
-.btn.close{font-size:13px;padding:2px 6px}
-.btn.close:hover{background:rgba(229,83,75,.2);color:#ff8b85}
-.question{flex:none;padding:6px 12px;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#93a4b7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.question strong{color:#c7d2de;font-weight:600}
-.body{-webkit-app-region:no-drag;flex:1;overflow-y:auto;padding:12px 14px 14px;font-size:13px;line-height:1.52;color:#e5e7eb;user-select:text;word-wrap:break-word;overflow-wrap:anywhere}
+.btn{appearance:none;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#b0becd;font:inherit;font-size:11px;font-weight:500;padding:3px 8px;border-radius:6px;cursor:pointer;line-height:1.25;transition:background .12s ease,color .12s ease,border-color .12s ease}
+.btn:hover{background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.16);color:#fff}
+.btn.active{background:rgba(85,165,131,.18);border-color:rgba(85,165,131,.45);color:#8be0bc}
+.btn.close{font-size:12px;padding:3px 7px}
+.btn.close:hover{background:rgba(229,83,75,.22);border-color:rgba(229,83,75,.42);color:#ff948e}
+.question{flex:none;display:flex;align-items:center;gap:6px;padding:7px 12px;background:rgba(255,255,255,.025);border-bottom:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#9fb0c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.question strong{color:#dbe6f0;font-weight:600}
+.body{-webkit-app-region:no-drag;flex:1;overflow-y:auto;padding:13px 15px 15px;font-size:13px;line-height:1.56;color:#e5e9f0;user-select:text;word-wrap:break-word;overflow-wrap:anywhere}
 .body::-webkit-scrollbar{width:7px}
 .body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px}
 .body::-webkit-scrollbar-track{background:transparent}
-.body p{margin:0 0 8px}
+.body p{margin:0 0 9px}
 .body p:last-child{margin-bottom:0}
-.body h1,.body h2,.body h3{margin:10px 0 6px;color:#f8fafc;font-weight:600;line-height:1.3}
+.body h1,.body h2,.body h3{margin:11px 0 6px;color:#f8fafc;font-weight:600;line-height:1.3;letter-spacing:-.01em}
 .body h1{font-size:15px}
 .body h2{font-size:14px}
 .body h3{font-size:13px}
-.body ul,.body ol{margin:4px 0 8px 18px;padding:0}
+.body ul,.body ol{margin:4px 0 9px 18px;padding:0}
 .body li{margin:2px 0}
-.body code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:rgba(255,255,255,.08);padding:1px 5px;border-radius:4px;color:#f3f4f6}
-.body pre{margin:6px 0 8px;padding:9px 10px;border-radius:6px;background:#101319;border:1px solid rgba(255,255,255,.08);overflow-x:auto}
-.body pre code{background:transparent;padding:0;font-size:11.5px;line-height:1.45;display:block;white-space:pre}
+.body code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;background:rgba(255,255,255,.09);padding:1px 5px;border-radius:4px;color:#f3f4f6;border:1px solid rgba(255,255,255,.06)}
+.body pre{margin:7px 0 9px;padding:10px 11px;border-radius:8px;background:#0c0f16;border:1px solid rgba(255,255,255,.09);overflow-x:auto}
+.body pre code{background:transparent;border:none;padding:0;font-size:11.5px;line-height:1.48;display:block;white-space:pre}
 </style></head><body>
 <div class="shell streaming" id="shell">
-  <div class="header" id="header">
+  <div class="header" id="header" title="Drag anywhere">
     <div class="brand">
+      <span class="grip" aria-hidden="true"></span>
       <span class="dot"></span>
       <span class="title">Hermes</span>
-      <span class="status" id="status">Replying...</span>
-      <span class="drag-hint">Drag out</span>
+      <span class="status" id="status">Replying</span>
     </div>
     <div class="actions">
       <button class="btn" id="copy-btn" type="button" title="Copy response">Copy</button>
@@ -195,7 +196,7 @@ window.__hermesResponseUpdate = payload => {
   if (!payload || typeof payload !== 'object') return
   const status = payload.status === 'error' ? 'error' : payload.status === 'done' ? 'done' : 'streaming'
   shell.className = 'shell ' + status
-  statusEl.textContent = status === 'error' ? 'Error' : status === 'done' ? 'Ready' : 'Replying...'
+  statusEl.textContent = status === 'error' ? 'Error' : status === 'done' ? 'Ready' : 'Replying'
   const q = String(payload.question || '').trim()
   if (q) {
     questionEl.hidden = false
