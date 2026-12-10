@@ -155,6 +155,7 @@ import {
   SessionsMenuTabTitle,
   sessionsMenuTabTitleText
 } from './sessions-menu-tab'
+import { LeftTodayTrail, SpentTodayTrail } from './spend-tabs'
 import { ContribWiring, WiredPane } from './wiring'
 import { WorkspacePageHeaderHostContext } from './workspace-page-header'
 
@@ -287,8 +288,63 @@ const coelStatusPane = {
 const deferCoelStatus =
   typeof requestIdleCallback === 'function' ? requestIdleCallback : (cb: () => void) => window.setTimeout(cb, 0)
 
+// Two spend lights after the COEL status tab (same inert-chrome contract:
+// tabInert, the pane body is never shown). SPENT TODAY trails what today's
+// requests have cost per site; LEFT TODAY trails what each prepaid balance
+// still holds. Values render in the tab's trail (see ./spend-tabs.tsx).
+const spentSpendPane = {
+  id: 'spend-spent-today',
+  area: 'panes',
+  title: 'SPENT TODAY',
+  data: {
+    placement: 'left',
+    width: '200px',
+    collapsible: true,
+    hideOnly: true,
+    tabInert: true,
+    tabTitle: () => 'SPENT TODAY',
+    tabTitleText: () => 'SPENT TODAY',
+    tabTrail: () => <SpentTodayTrail />,
+    dock: {
+      pane: 'sessions',
+      pos: 'center',
+      enforce: true
+    }
+  },
+  render: () => <div className="h-full min-h-0 bg-(--ui-sidebar-surface-background)" />
+}
+
+const leftSpendPane = {
+  id: 'spend-left-today',
+  area: 'panes',
+  title: 'LEFT TODAY',
+  data: {
+    placement: 'left',
+    width: '200px',
+    collapsible: true,
+    hideOnly: true,
+    tabInert: true,
+    tabTitle: () => 'LEFT TODAY',
+    tabTitleText: () => 'LEFT TODAY',
+    tabTrail: () => <LeftTodayTrail />,
+    dock: {
+      pane: 'sessions',
+      pos: 'center',
+      enforce: true
+    }
+  },
+  render: () => <div className="h-full min-h-0 bg-(--ui-sidebar-surface-background)" />
+}
+
 deferCoelStatus(() => {
   registry.register(coelStatusPane)
+  // The spend tabs trail the COEL light — adoption order writes strip order,
+  // so they take one more idle beat than the COEL light itself: the strip
+  // reads MENU | BOTS | COEL | SPENT TODAY | LEFT TODAY.
+  deferCoelStatus(() => {
+    registry.register(spentSpendPane)
+    registry.register(leftSpendPane)
+  })
 })
 
 registry.registerMany([
