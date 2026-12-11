@@ -174,6 +174,26 @@ def test_failed_sync_runs_nothing(checkout: Path):
     assert not ran.exists()
 
 
+@pytest.mark.platforms("windows")
+def test_linked_worktree_finds_the_default_windows_tool_store(tmp_path: Path):
+    """Windows' default home is %LOCALAPPDATA%\\hermes, so a checkout with no venv and no
+    ``../tools`` beside it (a linked worktree) takes its bootstrap Python from there."""
+    worktree = tmp_path / "hermes-agent" / ".claude" / "worktrees" / "wt"
+    (worktree / "scripts").mkdir(parents=True)
+    shutil.copy2(REPO_ROOT / "scripts" / "_activation.sh", worktree / "scripts" / "_activation.sh")
+    store_python = tmp_path / "LocalAppData" / "hermes" / "tools" / "python-3.14-win32-x64" / "python.exe"
+    store_python.parent.mkdir(parents=True)
+    store_python.touch()
+    env = {k: v for k, v in os.environ.items() if k not in ("HERMES_HOME", "HERMES_RUNTIME_DIR")}
+    env["LOCALAPPDATA"] = str(tmp_path / "LocalAppData")
+    run = subprocess.run(
+        [bash(), "-c", '. "$1/scripts/_activation.sh" && hermes_bootstrap_python "$1"', "-", posix(worktree)],
+        capture_output=True, text=True, env=env, timeout=60, check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == posix(store_python)
+
+
 def test_no_command_is_a_usage_error(checkout: Path):
     run = _run_in(checkout, sentinel=None)
     assert run.returncode == 2
